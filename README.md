@@ -4,9 +4,21 @@
 
 MangaPr is a C++20 command-line tool for duplex cut-and-stack imposition. It runs locally, accepts UTF-8 JSON and JSON Lines, and requires no Python runtime or AI model.
 
+## Windows x64 免安装版
+
+在 [GitHub Releases](https://github.com/kurokuroneko/MangaPr/releases/latest) 下载文件名以 `-windows-x64.zip` 结尾的压缩包。完整解压，在包含 `mangapr.exe` 的文件夹里打开 PowerShell。保留同目录的 DLL，无需安装 Python 或 MSYS2。
+
+```powershell
+.\mangapr.exe --version
+.\mangapr.exe inspect --input examples\color-check.pdf --geometry --color
+.\mangapr.exe proof --paper A4 --rows 2 --cols 2 --flip long --output proof.pdf
+```
+
+可用 `Get-FileHash .\MangaPr-v0.1.0-windows-x64.zip -Algorithm SHA256` 校验下载文件。按实际版本替换文件名，与同一发布页的 `.sha256` 文件对照。下文的构建示例使用 `./build/bin/mangapr`，免安装版在 PowerShell 中改用 `.\mangapr.exe`。
+
 ## 先试印两张纸
 
-以下命令在项目根目录的 MSYS2 CLANG64 终端运行。第一次使用请先按下文构建。
+免安装版可直接打印上一步生成的 `proof.pdf`。从源码构建的用户可在项目根目录的 MSYS2 CLANG64 终端运行以下命令。
 
 ```bash
 ./build/bin/mangapr proof --paper A4 --rows 2 --cols 2 --flip long --output proof.pdf
@@ -85,6 +97,17 @@ echo '{"command":"plan","pages":198,"batch_size":10,"detail":"summary"}' | ./bui
 ```
 
 单次调用成功时返回 `{"version":1,"ok":true,"result":{...}}`。失败时检查 `error.code` 和 `error.message`。退出码 0 表示成功，2 表示请求错误，3 表示文件错误，4 表示处理失败。`stdio` 逐行检查 `ok`，关闭输入后退出。
+
+## 打包与发布
+
+从源码完成 Release 构建后，在项目根目录用 PowerShell 7 运行 `./package-windows.ps1`。自定义 MSYS2 安装路径可传 `-MsysRoot D:\msys64`。脚本从安装记录收集依赖许可证和源码地址，在独立目录解压并测试，成功后将 ZIP 和 SHA-256 文件写入 `dist/`。
+
+维护者将版本标签推到 GitHub 后，[Windows CLI 工作流](.github/workflows/windows.yml) 自动构建、测试并发布。标签格式为 `v主版本.次版本.修订号`，例如 `v0.1.1`。带后缀的版本（例如 `v0.2.0-rc.1`）标记为预发布。标签决定成品的版本号。本地构建同一版本可在 CMake 配置命令中加入 `-DMANGAPR_VERSION=0.1.1`。
+
+```bash
+git tag -a v0.1.1 -m "MangaPr CLI v0.1.1"
+git push origin v0.1.1
+```
 
 ## 许可
 

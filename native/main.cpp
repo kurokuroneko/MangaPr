@@ -271,7 +271,7 @@ int run(vector<string> args) {
         return 0;
     }
     if (args[1] == "--version") {
-        cout << "MangaPr 0.1.0 (C++20)\n";
+        cout << "MangaPr " MANGAPR_VERSION " (C++20)\n";
         return 0;
     }
     if (args[1] == "stdio" && args.size() == 2) {

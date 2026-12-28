@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 project(MangaPr VERSION 0.1.0 LANGUAGES CXX)
+set(MANGAPR_VERSION "${PROJECT_VERSION}" CACHE STRING "CLI version without the v prefix")
+if(NOT MANGAPR_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$")
+    message(FATAL_ERROR "Expected X.Y.Z or X.Y.Z-rc.1 for MANGAPR_VERSION")
+endif()
 set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(nlohmann_json 3.11 CONFIG REQUIRED)
 find_package(LibArchive REQUIRED)
@@ -17,6 +21,7 @@ configure_file(native/schema.hpp.in schema.hpp @ONLY)
 
 add_executable(mangapr native/main.cpp native/plan.cpp native/media.cpp native/output.cpp)
 target_compile_features(mangapr PRIVATE cxx_std_20)
+target_compile_definitions(mangapr PRIVATE MANGAPR_VERSION="${MANGAPR_VERSION}")
 target_include_directories(mangapr PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}" "${MUPDF_INCLUDE_DIR}" "${WEBP_INCLUDE_DIR}" "${EXIF_INCLUDE_DIR}")
 target_link_libraries(mangapr PRIVATE nlohmann_json::nlohmann_json LibArchive::LibArchive
