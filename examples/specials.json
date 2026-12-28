@@ -1,0 +1,6 @@
+[
+  {"kind": "spread", "source": 2, "split": 0.5},
+  {"kind": "foldout", "source": 5, "back": 6, "trim_mm": [105, 280], "paper": "A4", "flip": "long"},
+  {"kind": "foldout", "source": 9, "trim_mm": [198, 148.5], "paper": [297, 210], "flip": "short"},
+  {"kind": "insert", "source": 12, "back": 13, "trim_mm": [90, 135], "paper": "A5"}
+]

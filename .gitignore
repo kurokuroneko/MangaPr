@@ -1,0 +1,12 @@
+/build*/
+/out/
+/dist/
+CMakeUserPresets.json
+/.cache/
+/.vscode/
+/.idea/
+*.log
+*.exe
+*.obj
+*.dll
+*.zip

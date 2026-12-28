@@ -1,0 +1,6 @@
+[
+  {"paper": "A4", "sheets": 2, "mode": "mono"},
+  {"paper": "A5", "sheets": 2, "mode": "mono"},
+  {"paper": [220, 312], "flip": "short", "label": "剩余裁纸", "mode": "mono"},
+  {"paper": "A4", "sheets": 1, "label": "哑光纸", "mode": "color", "sources": "9-12"}
+]

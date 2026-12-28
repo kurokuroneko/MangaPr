@@ -1,0 +1,14 @@
+{
+  "command": "plan",
+  "pages": 198,
+  "paper": "A4",
+  "rows": 2,
+  "cols": 2,
+  "flip": "long",
+  "binding": "right",
+  "margin_mm": 4,
+  "gutter_mm": 3,
+  "batch_size": 10,
+  "moves": [{"pages": "2,5-7", "to": 82}],
+  "sheet": 11
+}

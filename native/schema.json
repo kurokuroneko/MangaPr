@@ -1,0 +1,1353 @@
+{
+  "request_schema": {
+    "$defs": {
+      "Export": {
+        "additionalProperties": false,
+        "properties": {
+          "output": {
+            "minLength": 1,
+            "title": "Output",
+            "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Source page IDs in final reading order, 1-based permutation",
+            "title": "Order"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 40,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            ],
+            "default": "A4",
+            "description": "Named paper or [width_mm, height_mm] in physical orientation",
+            "title": "Paper"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Orientation"
+          },
+          "rows": {
+            "default": 2,
+            "maximum": 8,
+            "minimum": 1,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "cols": {
+            "default": 2,
+            "maximum": 8,
+            "minimum": 1,
+            "title": "Cols",
+            "type": "integer"
+          },
+          "flip": {
+            "default": "long",
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Flip",
+            "type": "string"
+          },
+          "binding": {
+            "default": "right",
+            "enum": [
+              "right",
+              "left"
+            ],
+            "title": "Binding",
+            "type": "string"
+          },
+          "margin_mm": {
+            "default": 4,
+            "description": "Inset on all edges of each leaf",
+            "minimum": 0,
+            "title": "Margin Mm",
+            "type": "number"
+          },
+          "gutter_mm": {
+            "default": 0,
+            "description": "Additional binding inset",
+            "minimum": 0,
+            "title": "Gutter Mm",
+            "type": "number"
+          },
+          "batch_size": {
+            "default": 0,
+            "description": "Sheets per batch, 0 = whole book",
+            "maximum": 10000,
+            "minimum": 0,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "print_rules": {
+            "description": "Confirmed print settings by original source ID, independent of detection",
+            "items": {
+              "$ref": "#/$defs/PrintRule"
+            },
+            "maxItems": 10000,
+            "title": "Print Rules",
+            "type": "array"
+          },
+          "stocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/Stock"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use stocks in list order for fixed-size body leaves. Export as ZIP.",
+            "title": "Stocks"
+          },
+          "leaf_mm": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 20,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Finished body [width, height] in mm. Defaults to base paper divided by grid.",
+            "title": "Leaf Mm"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Input"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Numbered simulation instead of input",
+            "title": "Pages"
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/$defs/Move"
+            },
+            "maxItems": 100,
+            "title": "Moves",
+            "type": "array"
+          },
+          "specials": {
+            "description": "Rules keyed by original source IDs, applied after moves",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "foldout": "#/$defs/Insert",
+                  "insert": "#/$defs/Insert",
+                  "spread": "#/$defs/Spread"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Spread"
+                },
+                {
+                  "$ref": "#/$defs/Insert"
+                }
+              ]
+            },
+            "maxItems": 10000,
+            "title": "Specials",
+            "type": "array"
+          },
+          "alignment": {
+            "default": "pad",
+            "description": "Insert parity blanks or reject misaligned specials",
+            "enum": [
+              "pad",
+              "strict"
+            ],
+            "title": "Alignment",
+            "type": "string"
+          },
+          "command": {
+            "const": "export",
+            "title": "Command",
+            "type": "string"
+          },
+          "cut_marks": {
+            "default": false,
+            "title": "Cut Marks",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "output",
+          "command"
+        ],
+        "title": "Export",
+        "type": "object"
+      },
+      "Insert": {
+        "additionalProperties": false,
+        "description": "Independent duplex leaf. Foldouts fold inward from the fore-edge and/or foot.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "foldout",
+              "insert"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "Source",
+            "type": "integer"
+          },
+          "back": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Next source in reading order or blank",
+            "title": "Back"
+          },
+          "trim_mm": {
+            "items": {
+              "maximum": 1200,
+              "minimum": 20,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Trim Mm",
+            "type": "array"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 40,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Paper"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Orientation"
+          },
+          "flip": {
+            "anyOf": [
+              {
+                "enum": [
+                  "long",
+                  "short"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flip"
+          },
+          "clearance_mm": {
+            "default": 2,
+            "description": "Minimum flap clearance in addition to binding gutter",
+            "minimum": 0,
+            "title": "Clearance Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "source",
+          "trim_mm"
+        ],
+        "title": "Insert",
+        "type": "object"
+      },
+      "Inspect": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "inspect",
+            "title": "Command",
+            "type": "string"
+          },
+          "input": {
+            "minLength": 1,
+            "title": "Input",
+            "type": "string"
+          },
+          "names": {
+            "default": false,
+            "title": "Names",
+            "type": "boolean"
+          },
+          "color": {
+            "default": false,
+            "description": "Sample displayed RGB pixels and report possible color pages without changing print settings",
+            "title": "Color",
+            "type": "boolean"
+          },
+          "geometry": {
+            "default": false,
+            "description": "Inspect displayed page sizes and flag outliers without editing",
+            "title": "Geometry",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "command",
+          "input"
+        ],
+        "title": "Inspect",
+        "type": "object"
+      },
+      "Move": {
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "maxLength": 60000,
+                "minLength": 1,
+                "type": "string"
+              }
+            ],
+            "description": "Positions before this move, e.g. '2,5-7' or [2,5,6,7]",
+            "title": "Pages"
+          },
+          "to": {
+            "description": "Final position of the first selected page",
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "To",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pages",
+          "to"
+        ],
+        "title": "Move",
+        "type": "object"
+      },
+      "Plan": {
+        "additionalProperties": false,
+        "properties": {
+          "order": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Source page IDs in final reading order, 1-based permutation",
+            "title": "Order"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 40,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            ],
+            "default": "A4",
+            "description": "Named paper or [width_mm, height_mm] in physical orientation",
+            "title": "Paper"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Orientation"
+          },
+          "rows": {
+            "default": 2,
+            "maximum": 8,
+            "minimum": 1,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "cols": {
+            "default": 2,
+            "maximum": 8,
+            "minimum": 1,
+            "title": "Cols",
+            "type": "integer"
+          },
+          "flip": {
+            "default": "long",
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Flip",
+            "type": "string"
+          },
+          "binding": {
+            "default": "right",
+            "enum": [
+              "right",
+              "left"
+            ],
+            "title": "Binding",
+            "type": "string"
+          },
+          "margin_mm": {
+            "default": 4,
+            "description": "Inset on all edges of each leaf",
+            "minimum": 0,
+            "title": "Margin Mm",
+            "type": "number"
+          },
+          "gutter_mm": {
+            "default": 0,
+            "description": "Additional binding inset",
+            "minimum": 0,
+            "title": "Gutter Mm",
+            "type": "number"
+          },
+          "batch_size": {
+            "default": 0,
+            "description": "Sheets per batch, 0 = whole book",
+            "maximum": 10000,
+            "minimum": 0,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "print_rules": {
+            "description": "Confirmed print settings by original source ID, independent of detection",
+            "items": {
+              "$ref": "#/$defs/PrintRule"
+            },
+            "maxItems": 10000,
+            "title": "Print Rules",
+            "type": "array"
+          },
+          "stocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/Stock"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Use stocks in list order for fixed-size body leaves. Export as ZIP.",
+            "title": "Stocks"
+          },
+          "leaf_mm": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 20,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Finished body [width, height] in mm. Defaults to base paper divided by grid.",
+            "title": "Leaf Mm"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Input"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Numbered simulation instead of input",
+            "title": "Pages"
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/$defs/Move"
+            },
+            "maxItems": 100,
+            "title": "Moves",
+            "type": "array"
+          },
+          "specials": {
+            "description": "Rules keyed by original source IDs, applied after moves",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "foldout": "#/$defs/Insert",
+                  "insert": "#/$defs/Insert",
+                  "spread": "#/$defs/Spread"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Spread"
+                },
+                {
+                  "$ref": "#/$defs/Insert"
+                }
+              ]
+            },
+            "maxItems": 10000,
+            "title": "Specials",
+            "type": "array"
+          },
+          "alignment": {
+            "default": "pad",
+            "description": "Insert parity blanks or reject misaligned specials",
+            "enum": [
+              "pad",
+              "strict"
+            ],
+            "title": "Alignment",
+            "type": "string"
+          },
+          "command": {
+            "const": "plan",
+            "title": "Command",
+            "type": "string"
+          },
+          "detail": {
+            "default": "first",
+            "enum": [
+              "summary",
+              "first",
+              "all"
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "sheet": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Show just this global sheet with detail=first",
+            "title": "Sheet"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "title": "Plan",
+        "type": "object"
+      },
+      "PrintRule": {
+        "additionalProperties": false,
+        "description": "A confirmed driver mode on the whole duplex leaf, with optional separate paper.",
+        "properties": {
+          "source": {
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "Source",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "color",
+              "mono"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 40,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Separate supply for this source. Omit to use existing paper inventory.",
+            "title": "Paper"
+          },
+          "media": {
+            "default": "",
+            "maxLength": 64,
+            "pattern": "^[^\\r\\n]*$",
+            "title": "Media",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "mode"
+        ],
+        "title": "PrintRule",
+        "type": "object"
+      },
+      "Proof": {
+        "additionalProperties": false,
+        "properties": {
+          "output": {
+            "minLength": 1,
+            "title": "Output",
+            "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 40,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            ],
+            "default": "A4",
+            "description": "Named paper or [width_mm, height_mm] in physical orientation",
+            "title": "Paper"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Orientation"
+          },
+          "rows": {
+            "default": 2,
+            "maximum": 8,
+            "minimum": 1,
+            "title": "Rows",
+            "type": "integer"
+          },
+          "cols": {
+            "default": 2,
+            "maximum": 8,
+            "minimum": 1,
+            "title": "Cols",
+            "type": "integer"
+          },
+          "flip": {
+            "default": "long",
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Flip",
+            "type": "string"
+          },
+          "binding": {
+            "default": "right",
+            "enum": [
+              "right",
+              "left"
+            ],
+            "title": "Binding",
+            "type": "string"
+          },
+          "margin_mm": {
+            "default": 4,
+            "description": "Inset on all edges of each leaf",
+            "minimum": 0,
+            "title": "Margin Mm",
+            "type": "number"
+          },
+          "gutter_mm": {
+            "default": 0,
+            "description": "Additional binding inset",
+            "minimum": 0,
+            "title": "Gutter Mm",
+            "type": "number"
+          },
+          "batch_size": {
+            "default": 0,
+            "description": "Sheets per batch, 0 = whole book",
+            "maximum": 10000,
+            "minimum": 0,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "command": {
+            "const": "proof",
+            "title": "Command",
+            "type": "string"
+          },
+          "leaf_mm": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 20,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Leaf Mm"
+          }
+        },
+        "required": [
+          "output",
+          "command"
+        ],
+        "title": "Proof",
+        "type": "object"
+      },
+      "Reorder": {
+        "additionalProperties": false,
+        "properties": {
+          "order": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Source page IDs in final reading order, 1-based permutation",
+            "title": "Order"
+          },
+          "command": {
+            "const": "reorder",
+            "title": "Command",
+            "type": "string"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pages"
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/$defs/Move"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Moves",
+            "type": "array"
+          }
+        },
+        "required": [
+          "command",
+          "moves"
+        ],
+        "title": "Reorder",
+        "type": "object"
+      },
+      "Schema": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "const": "schema",
+            "title": "Command",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "title": "Schema",
+        "type": "object"
+      },
+      "Sort": {
+        "additionalProperties": false,
+        "description": "Return one-based file positions in natural reading order, without opening files.",
+        "properties": {
+          "command": {
+            "const": "sort",
+            "title": "Command",
+            "type": "string"
+          },
+          "names": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "command",
+          "names"
+        ],
+        "title": "Sort",
+        "type": "object"
+      },
+      "Spread": {
+        "additionalProperties": false,
+        "description": "Split one original across two facing body pages, after reordering.",
+        "properties": {
+          "kind": {
+            "const": "spread",
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "Source",
+            "type": "integer"
+          },
+          "split": {
+            "default": 0.5,
+            "description": "Fraction from displayed left",
+            "exclusiveMaximum": 1,
+            "exclusiveMinimum": 0,
+            "title": "Split",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "source"
+        ],
+        "title": "Spread",
+        "type": "object"
+      },
+      "Stock": {
+        "additionalProperties": false,
+        "description": "Ordered supply of paper. A source selection reserves it for those duplex leaves.",
+        "properties": {
+          "paper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 40,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            ],
+            "title": "Paper"
+          },
+          "sheets": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Available sheets, omitted for unlimited",
+            "title": "Sheets"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Orientation"
+          },
+          "flip": {
+            "anyOf": [
+              {
+                "enum": [
+                  "long",
+                  "short"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flip"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 64,
+            "pattern": "^[^\\r\\n]*$",
+            "title": "Label",
+            "type": "string"
+          },
+          "mode": {
+            "default": "default",
+            "description": "Printer instruction only, original colors preserved",
+            "enum": [
+              "default",
+              "color",
+              "mono"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "maxLength": 60000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Original body IDs, e.g. 2,5-7. Applies to the whole leaf.",
+            "title": "Sources"
+          }
+        },
+        "required": [
+          "paper"
+        ],
+        "title": "Stock",
+        "type": "object"
+      },
+      "Thumbnail": {
+        "additionalProperties": false,
+        "description": "Render one original page to PNG for non-destructive preview.",
+        "properties": {
+          "command": {
+            "const": "thumbnail",
+            "title": "Command",
+            "type": "string"
+          },
+          "input": {
+            "minLength": 1,
+            "title": "Input",
+            "type": "string"
+          },
+          "page": {
+            "maximum": 10000,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "max_edge": {
+            "default": 960,
+            "maximum": 2048,
+            "minimum": 64,
+            "title": "Max Edge",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "command",
+          "input",
+          "page"
+        ],
+        "title": "Thumbnail",
+        "type": "object"
+      }
+    },
+    "discriminator": {
+      "mapping": {
+        "export": "#/$defs/Export",
+        "inspect": "#/$defs/Inspect",
+        "plan": "#/$defs/Plan",
+        "proof": "#/$defs/Proof",
+        "reorder": "#/$defs/Reorder",
+        "schema": "#/$defs/Schema",
+        "sort": "#/$defs/Sort",
+        "thumbnail": "#/$defs/Thumbnail"
+      },
+      "propertyName": "command"
+    },
+    "oneOf": [
+      {
+        "$ref": "#/$defs/Plan"
+      },
+      {
+        "$ref": "#/$defs/Export"
+      },
+      {
+        "$ref": "#/$defs/Proof"
+      },
+      {
+        "$ref": "#/$defs/Inspect"
+      },
+      {
+        "$ref": "#/$defs/Thumbnail"
+      },
+      {
+        "$ref": "#/$defs/Reorder"
+      },
+      {
+        "$ref": "#/$defs/Sort"
+      },
+      {
+        "$ref": "#/$defs/Schema"
+      }
+    ]
+  },
+  "papers_mm": {
+    "A4": [
+      210,
+      297
+    ],
+    "A3": [
+      297,
+      420
+    ],
+    "A5": [
+      148,
+      210
+    ],
+    "A6": [
+      105,
+      148
+    ],
+    "ISO B4": [
+      250,
+      353
+    ],
+    "ISO B5": [
+      176,
+      250
+    ],
+    "JIS B4": [
+      257,
+      364
+    ],
+    "JIS B5": [
+      182,
+      257
+    ],
+    "Letter": [
+      215.9,
+      279.4
+    ],
+    "Legal": [
+      215.9,
+      355.6
+    ],
+    "Tabloid": [
+      279.4,
+      431.8
+    ]
+  },
+  "examples": [
+    {
+      "command": "inspect",
+      "input": "book.cbz",
+      "color": true,
+      "geometry": true
+    },
+    {
+      "command": "plan",
+      "pages": 198,
+      "paper": "A4",
+      "batch_size": 10
+    },
+    {
+      "command": "plan",
+      "pages": 32,
+      "leaf_mm": [
+        105,
+        148
+      ],
+      "stocks": [
+        {
+          "paper": "A4",
+          "sheets": 2
+        },
+        {
+          "paper": "A5"
+        },
+        {
+          "paper": [
+            216,
+            280
+          ],
+          "sources": "5-6",
+          "mode": "color"
+        }
+      ]
+    },
+    {
+      "command": "plan",
+      "pages": 12,
+      "specials": [
+        {
+          "source": 2,
+          "kind": "spread"
+        },
+        {
+          "source": 5,
+          "kind": "foldout",
+          "trim_mm": [
+            105,
+            280
+          ]
+        }
+      ]
+    },
+    {
+      "command": "export",
+      "input": "book.cbz",
+      "output": "print.pdf",
+      "moves": [
+        {
+          "pages": "2,5-7",
+          "to": 10
+        }
+      ]
+    }
+  ]
+}

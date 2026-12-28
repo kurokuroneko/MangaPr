@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.24)
+project(MangaPr VERSION 0.1.0 LANGUAGES CXX)
+set(CMAKE_CXX_EXTENSIONS OFF)
+find_package(nlohmann_json 3.11 CONFIG REQUIRED)
+find_package(LibArchive REQUIRED)
+find_library(WEBP_LIBRARY NAMES webp REQUIRED)
+find_library(EXIF_LIBRARY NAMES exif REQUIRED)
+find_path(EXIF_INCLUDE_DIR libexif/exif-data.h REQUIRED)
+find_path(WEBP_INCLUDE_DIR webp/decode.h REQUIRED)
+find_path(MUPDF_INCLUDE_DIR mupdf/fitz.h REQUIRED)
+find_library(MUPDF_LIBRARY NAMES mupdf REQUIRED)
+
+# Embed the v1 protocol for both validation and the schema command.
+file(READ native/schema.json MANGAPR_SCHEMA)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS native/schema.json)
+configure_file(native/schema.hpp.in schema.hpp @ONLY)
+
+add_executable(mangapr native/main.cpp native/plan.cpp native/media.cpp native/output.cpp)
+target_compile_features(mangapr PRIVATE cxx_std_20)
+target_include_directories(mangapr PRIVATE
+    "${CMAKE_CURRENT_BINARY_DIR}" "${MUPDF_INCLUDE_DIR}" "${WEBP_INCLUDE_DIR}" "${EXIF_INCLUDE_DIR}")
+target_link_libraries(mangapr PRIVATE nlohmann_json::nlohmann_json LibArchive::LibArchive
+    "${WEBP_LIBRARY}" "${EXIF_LIBRARY}" "${MUPDF_LIBRARY}")
+set_target_properties(mangapr PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+if(MINGW)
+    target_link_options(mangapr PRIVATE -municode)
+endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(mangapr PRIVATE -Wall -Wextra)
+endif()
+install(TARGETS mangapr RUNTIME DESTINATION bin)
+include(CTest)
+if(BUILD_TESTING)
+    add_test(NAME cli COMMAND "${CMAKE_COMMAND}" "-DEXE=$<TARGET_FILE:mangapr>"
+        "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
+endif()
