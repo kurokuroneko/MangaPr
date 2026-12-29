@@ -131,3 +131,47 @@
 `export` 复用 plan 请求，删掉 `detail,sheet,animation`，替换 command，添加 `output`，可选 `cut_marks` 和 `overwrite`。先确认原稿摘要和设置未变化。整卷按 `requires_bundle`，局部按 `subset.requires_bundle` 判断，真时必须用 ZIP，其余情况也允许 ZIP。输出默认拒绝覆盖，用户确认后才传 `overwrite:true`。两条命令成功时返回计划摘要及 `output`，不含 batches。
 
 ZIP 中有打印 PDF、人工装配说明 `assembly.txt` 和完整 `assembly.json`。后者直接是计划对象，没有 version、ok、command 外壳，使用响应 Schema 根下的 `#/$defs/Assembly` 校验，需保留整套 `$defs`。按其中的文件分组与纸号关联，避免从文件名猜顺序。单张补印和手动双面见[分面进度](Projects.md)。CLI 不向系统打印队列提交任务。
+
+## 11 · gang
+
+通过 `features` 中的 `gang` 探测。`mangapr gang --books books.json` 的文件内容是书目数组。使用 `run` 和 `stdio` 时直接传完整对象。省略 output 预览，指定 output 重新以相同设置排版并导出。预览可用已核对的 pages 加速，导出时替换成原稿 input。所有 input 均相对进程工作目录。预览与导出之间保持原稿和页数不变。
+
+```jsonl
+{"command":"gang","paper":"A4","books":[{"pages":2,"leaf_mm":[148,210]},{"pages":4,"leaf_mm":[105,148]}]}
+{"command":"gang","paper":[210,297],"flip":"long","edge_mm":0,"gap_mm":0,"rotate":true,"books":[{"input":"examples/color-check.pdf","leaf_mm":[105,148],"imposition":"signature","binding":"left"},{"pages":16,"leaf_mm":[74,105],"imposition":"signature","binding":"right"}],"output":"gang.zip"}
+```
+
+### 书目与原纸
+
+- `books` 包含 1–32 本书。每本提供 `input` 或 `pages` 二选一，`leaf_mm` 必填。`label` 是显示名，`copies` 为 1–100，`mode` 选 default、mono 或 color。展开后含各份和插页共计最多 10000 个纸块。
+- 每本独立处理 order、moves、alignment、specials、print_rules、paper_profile、thickness_mm、gsm、margin_mm、gutter_mm、binding、imposition、batch_size、signature_mode、signature_breaks、signature_padding 和 creep。裁叠以一张双面书叶为单位，折叠保留整个展开网格。每块必须按原大放下。每本书内部不传 stocks、rows、cols、copy_grid 和 subset。多书的 stocks 和 subset 均传在顶层。多个书目可使用同一个文件。
+- 顶层 `paper` 默认 A4，可选 `orientation`、`flip`（默认 long）、`printer`、`rotate`（默认允许顺时针旋转 90°）、`edge_mm`（原纸四边统一留空）、`gap_mm`（纸块净间距），两种留空均默认 0。`cut_marks` 默认 true，控制正文裁线及折标。`overwrite` 默认 false。印刷要求不一致时自动分组，独立插页与折页按份另出。全局纸张选择与逐页专用纸冲突时，指定页按专用纸输出。
+- 采用直线裁切。每组比较大块优先与异书优先、横裁优先与竖裁优先的组合。依次比较需要的纸张数、不同书共纸的张数、裁切次数。复杂排法不保证最优。可以调整原纸方向、间距和旋转设置作比较。
+
+### 多书共用库存
+
+通过 `features` 中的 `gang_stocks` 探测。命令行使用 `--stocks stocks.json`，文件内是数组。下面的例子先用一张 A4，剩下的两张 A6 书叶放在一张 A5 上。
+
+```jsonl
+{"command":"gang","stocks":[{"paper":"A4","sheets":1},{"paper":"A5","flip":"short"}],"books":[{"pages":2,"leaf_mm":[148,210]},{"pages":8,"leaf_mm":[105,148]}]}
+```
+
+- 顶层 `stocks` 是 1–100 项有序清单。可用命名纸型或毫米对，`orientation` 省略时按原宽高进纸，`flip` 省略时沿用顶层值。`sheets` 是所有书、份数及印刷模式合计可用的原纸张数，缺省或 null 表示不限。按顺序使用，跳过不合适的纸。库存不足会报错，可调整顺序、张数或尺寸。不会自动改用顶层 `paper` 补足。独立插页或折页按自身设置或顶层原纸另备，`print_rules` 明确另选的专用纸也单独备纸。
+- 未指定库存纸种时沿用书目。书目和普通库存都明确指定 `paper_profile` 时，两者须相符。库存明确设置的纸种带入其参考值，可再覆盖 gsm 和 thickness_mm。逐页模式优先，其次是书目模式和共用库存模式。不同实际印刷要求分开输出。要预留纸张，同时指定 `book` 和 `sources`，如 `{"paper":"A5","book":2,"sources":"1,4-6","sheets":3}`。绑定原稿编号和所在完整双面书叶或展开印张，适用于该书的所有份。预留行的纸种和模式覆盖该书的默认值。
+- `result.supplies` 与输入顺序相同。每项 id 从 1 开始，available、consumed、remaining 为可用、使用、剩余张数，不限量时前者和后者为 null。`result.stocks[].supply_id` 指向库存行，多个输出文件可共用一行。另备纸的输出组没有此字段。使用实际输出组的纸型、翻边和校准渲染。
+- 混用纸厚时各份分别重算爬移与厚度。`books[].copy_details[]` 给出 copy、estimated_stack_mm 和 batches。书目顶层厚度和批次对应第一份。未使用库存时仍沿用单一原纸格式。
+
+### 合版补印与恢复
+
+通过 `gang_subset`、`print_chunks`、`sheet_marks` 和 `jam_recovery` 分别探测。`gang` 的顶层 `subset` 与单书 `plan/export` 共用同一选择器。按全卷实体纸号选择，先排完整书目，再提取要打印的面。每张合版原纸的多个书块作为一个整体导出。`subset.items[].pieces` 区分书号、份号、批次、书内纸号与各面原稿。跨书的 batch 为 0，独立插页直接读 book 和 copy。全卷清单、原稿和用纸分配保持不变。导出局部任务时必须以 `subset.requires_bundle` 为准，`requires_bundle` 仍表示整卷。详见[卡纸向导与分包](Projects.md#卡纸向导与分包)。
+
+```jsonl
+{"command":"gang","books":[{"pages":8,"imposition":"signature","leaf_mm":[85,120]},{"pages":28,"leaf_mm":[85,120]}],"stocks":[{"paper":"A4","sheets":2},{"paper":"A5"}],"edge_mm":8,"subset":{"sheet_marks":true,"chunk_size":2,"completed":{"front":[1,2,3],"back":[1,2,3]},"remaining":true},"output":"remaining.zip"}
+```
+
+### 返回与渲染
+
+1. `result.books[]` 按请求顺序给出从 1 开始的 id、label、单份页数、成品与展开尺寸、帖次和厚度。`stocks[]` 是按用纸与印刷要求划分的实际输出组。`items[]` 按正文全局纸号 sheet 排列，用 stock_id 查找纸张尺寸、文件、翻边与校准，file_sheet 给出文件内纸号。`sheets` 和 `pdf_pages` 只算正文，`total_sheets` 和 `total_pdf_pages` 包含独立页。`utilization` 为正文纸块面积除以实际正文原纸总面积，范围 0–1。
+2. 每张的 `pieces[]` 包含 book、copy、batch、book_sheet，依次表示书号、份号、帖或批号、书内原纸号，均从 1 开始。按此四元组分拣。`box_mm` 是正面原纸上的左、上、右、下。`rotation` 为正面顺时针旋转角，裁下后逆向旋回。`front`、`back` 格内坐标以及 `guides_mm` 是以未旋转纸块左上为原点的局部毫米值。格内按[常规绘制规则](Rendering.md)处理原稿号、跨页、180° 和爬移，缩略图键要包含书号。
+3. 把局部内容用纸块的 `front_matrix` 或 `back_matrix` 转到原纸，之后应用输出组 calibration 相应面的矩阵。均用 [a,b,c,d,e,f] 表示 x'=ax+cy+e，y'=bx+dy+f。旋转、翻边和背面配对都已纳入纸块矩阵。切勿再应用 rotation 或额外镜像。`items[].cuts_mm` 是按刀序排列的正面原纸线段 [x1,y1,x2,y2]。只切指定线段，分拣后再处理各块内部折线及切口。
+4. `requires_bundle` 为真必须选择 ZIP。否则允许单个 PDF。手动翻面按各输出组 calibration.manual 指定的文件顺序打印。ZIP 包含 `assembly.txt`、各打印文件和 `assembly.json`，最后一项按响应 Schema 下 `#/$defs/GangResult` 验证，内容与 result 一致但省略 output。独立页从 inserts 取 book、copy 和 assembled_leaf。保存或分享装配单前注意 label 可能含书名。完整的多书清单和原稿使用[合版工程格式](Projects.md)。

@@ -18,11 +18,26 @@ MangaPr is a C++20 command-line tool for duplex cut-and-stack and folded signatu
 .\mangapr.exe proof --paper A4 --rows 2 --cols 2 --flip long --output proof.pdf
 ```
 
-可用 `Get-FileHash .\MangaPr-v0.2.0-windows-x64.zip -Algorithm SHA256` 校验下载文件。按实际版本替换文件名，与同一发布页的 `.sha256` 文件对照。下文的构建示例使用 `./build/bin/mangapr`，免安装版在 PowerShell 中改用 `.\mangapr.exe`。
+可用 `Get-FileHash .\MangaPr-v0.3.0-windows-x64.zip -Algorithm SHA256` 校验下载文件。按实际版本替换文件名，与同一发布页的 `.sha256` 文件对照。下文的构建示例使用 `./build/bin/mangapr`，免安装版在 PowerShell 中改用 `.\mangapr.exe`。
+
+## 多书合版
+
+`gang` 可把不同书稿、开本和装订方式拼到同一张原纸。v0.3.0 使用协议 1、Schema 1.5.0。每本书独立设置成品宽高和份数。保持原大，允许旋转 90°。CLI 在几种直线裁切方案里优先选用纸少的方案，再优先共纸和少裁切。未穷举全部排法。
+
+```powershell
+.\mangapr.exe gang --paper A4 --flip long --books examples/gang-books.json
+.\mangapr.exe gang --paper A4 --flip long --books examples/gang-books.json --output gang.zip
+```
+
+[两本编号样书](examples/gang-books.json)的第一页为正面。A4 纵向、长边翻转、实际大小 100% 双面打印。先沿距上边 148 mm 的线裁开，再去除下半张底部 1 mm 余边。只把下半张在距左 105 mm 处裁开。得到一张 A5 书叶和两张 A6 书叶。A5 逆时针转 90° 还原。边缘无法印出标记时请按装配单坐标量取。
+
+使用 `mangapr gang --books examples/gang-books.json --stocks examples/gang-stocks.json --output mixed.zip` 可试用[混合用纸清单](examples/gang-stocks.json)。清单先用一张 A5，再用 A4，按各自翻边分别出文件。也可在支持该格式的 GUI 打开[合版工程](examples/contract/gang.mangapr)，查看 A4 用完后接着用 A5 的例子。参阅[工程格式](docs/Projects.md)。
+
+将书目中的 `pages` 换成 `input` 文件路径即可使用真实书稿。纸种、厚度、克重、印刷模式或单双面不一致的书块分组输出。ZIP 附逐张裁切及装配说明。单组且无独立插页、手动翻面时也可直接指定 .pdf。详见[合版请求与预览](docs/API.md#11--gang)。
 
 ## 同纸多本与分帖
 
-适用于开发版 0.3.0-dev，协议 1，Schema 1.2.0。旧版 v0.2.0 不含以下参数。
+适用于 v0.3.0，协议 1，Schema 1.5.0。旧版 v0.2.0 不含以下参数。
 
 ```powershell
 # A4 纵向，上下各排一份对折小册。100% 双面打印，沿中间横线裁开
@@ -295,7 +310,7 @@ ctest --test-dir build --output-on-failure
 
 ## 局部导出与分面续打
 
-`plan` 和 `export` 使用相同的 `subset`。始终传完整原稿、原始页序和同一套排版、校准、裁线设置。CLI 先完成全卷拼版，再按全局纸号筛选。正文纸号从 1 到 `sheets`，跨批次和用纸连续计数。独立插页与折页按 `inserts` 数组顺序接着编号。保留双面正文的空白面，单面小册和单面插页只有正面。
+`plan`、`export` 和 `gang` 使用相同的顶层 `subset`。始终传完整原稿、原始页序和同一套排版、校准、裁线设置。CLI 先完成全卷拼版，再按全局纸号筛选。正文纸号从 1 到 `sheets`，跨批次和用纸连续计数。独立插页与折页按 `inserts` 数组顺序接着编号。保留双面正文的空白面，单面小册和单面插页只有正面。
 
 ```powershell
 mangapr plan --pages 48 --detail summary --sheets "2,4-5" --side back
@@ -322,6 +337,9 @@ mangapr export --pages 48 --completed progress.json --remaining --output resume.
 | `subset.side` | `--side both\|front\|back` | 默认取所选纸张的全部可印面。 |
 | `subset.completed` | `--completed FILE` | 已成功打印的正背面纸号数组。 |
 | `subset.remaining` | `--remaining` | 过滤已印面。省略时允许重复补印。 |
+| `subset.chunk_size` | `--chunk-size 10` | 同一输出组每包最多 10 张实体纸。先分包后排背面，与装订用的 batch_size 相互独立。 |
+| `subset.sheet_marks` | `--sheet-marks` | 只在能裁掉的外侧余纸印全卷纸号、正背面、名义尺寸和方向。核对 marked_faces。 |
+| `subset.recovery` | `--recovery FILE` | 按实际文件顺序确认完好出纸，损坏纸清除两面记录，返回全卷未印面。见[恢复流程](docs/Projects.md#卡纸向导与分包)。 |
 | `subset.mark` | `--mark printed\|pending` | 显式标记或取消所选面的完成记录，返回更新后的 `result.subset.completed`。CLI 无会话状态，调用方负责保存记录，并与同一份排版请求配套使用。 |
 
 `result.sheets` 和 `result.pdf_pages` 仍描述整卷正文。局部结果读 `result.subset`。其中 `items` 给出原纸号、原文件内纸号、原稿、可印面和选中状态，`completed_faces/total_faces` 是全卷分面进度，`sheets` 和 `pdf_pages` 是本次张数与面数。即使使用 `detail: "summary"`，也会返回这份清单。若已无可印面，预览返回空文件列表，导出报错且不写文件。
@@ -350,11 +368,11 @@ echo '{"command":"plan","pages":198,"batch_size":10,"detail":"summary"}' | ./bui
 
 从源码完成 Release 构建后，在项目根目录用 PowerShell 7 运行 `./package-windows.ps1`。自定义 MSYS2 安装路径可传 `-MsysRoot D:\msys64`。脚本从安装记录收集依赖许可证和源码地址，在独立目录解压并测试，成功后将 ZIP 和 SHA-256 文件写入 `dist/`。
 
-维护者将版本标签推到 GitHub 后，[Windows CLI 工作流](https://github.com/kurokuroneko/MangaPr/blob/main/.github/workflows/windows.yml) 自动构建、测试并发布。标签格式为 `v主版本.次版本.修订号`，例如 `v0.2.0`。带后缀的版本（例如 `v0.2.0-rc.1`）标记为预发布。标签的基础版本必须与 CMakeLists.txt 一致，见[版本管理](docs/Versioning.md)。以下为发布示例，已经存在的标签不要重复创建。
+维护者将版本标签推到 GitHub 后，[Windows CLI 工作流](https://github.com/kurokuroneko/MangaPr/blob/main/.github/workflows/windows.yml) 自动构建、测试并发布。标签格式为 `v主版本.次版本.修订号`，例如 `v0.3.0`。带后缀的版本（例如 `v0.3.0-rc.1`）标记为预发布。标签的基础版本必须与 CMakeLists.txt 一致，见[版本管理](docs/Versioning.md)。以下为发布示例，已经存在的标签不要重复创建。
 
 ```bash
-git tag -a v0.2.0 -m "MangaPr CLI v0.2.0"
-git push origin v0.2.0
+git tag -a v0.3.0 -m "MangaPr CLI v0.3.0"
+git push origin v0.3.0
 ```
 
 ## 许可

@@ -2042,9 +2042,622 @@
               "printed",
               "pending"
             ]
+          },
+          "chunk_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "Maximum physical sheets per output file or paired two-pass stack. Split before ordering the back pass."
+          },
+          "sheet_marks": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add physical sheet IDs only on trim waste. Check subset.items[].marks for printable locations."
+          },
+          "recovery": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "last_good"
+            ],
+            "description": "Confirm a prefix in one file in print order. Discard damaged sheets, then return remaining faces for the entire job. Do not combine with mark.",
+            "properties": {
+              "file": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000,
+                "description": "1-based index in subset.files before recovery."
+              },
+              "last_good": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Global ID of last intact sheet printed in this file, or 0 for none."
+              },
+              "damaged": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100000
+                    },
+                    "maxItems": 100000,
+                    "minItems": 1
+                  }
+                ],
+                "description": "Damaged global sheets in this file. Clear both faces."
+              },
+              "fronts_ready": {
+                "type": "boolean",
+                "default": false,
+                "description": "On a back-only pass, explicitly confirm all corresponding fronts."
+              },
+              "prior_files": {
+                "type": "boolean",
+                "default": false,
+                "description": "Explicitly confirm all passes before this file in the displayed subset.files order."
+              }
+            }
           }
         },
         "additionalProperties": false
+      },
+      "GangBook": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Input"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Numbered simulation instead of input",
+            "title": "Pages"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Source page IDs in final reading order, 1-based permutation",
+            "title": "Order"
+          },
+          "moves": {
+            "items": {
+              "$ref": "#/$defs/Move"
+            },
+            "maxItems": 100,
+            "title": "Moves",
+            "type": "array"
+          },
+          "specials": {
+            "description": "Rules keyed by original source IDs, applied after moves",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "foldout": "#/$defs/Insert",
+                  "insert": "#/$defs/Insert",
+                  "spread": "#/$defs/Spread"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Spread"
+                },
+                {
+                  "$ref": "#/$defs/Insert"
+                }
+              ]
+            },
+            "maxItems": 10000,
+            "title": "Specials",
+            "type": "array"
+          },
+          "print_rules": {
+            "description": "Confirmed print settings by original source ID, independent of detection",
+            "items": {
+              "$ref": "#/$defs/PrintRule"
+            },
+            "maxItems": 10000,
+            "title": "Print Rules",
+            "type": "array"
+          },
+          "alignment": {
+            "default": "pad",
+            "description": "Insert parity blanks or reject misaligned specials",
+            "enum": [
+              "pad",
+              "strict"
+            ],
+            "title": "Alignment",
+            "type": "string"
+          },
+          "imposition": {
+            "default": "cut-stack",
+            "description": "signature: 1x2 duplex. cut-fold: cut two rows and nest (2x2 duplex). quarto: cross-fold (2x2 duplex). mini-zine: 2x4 simplex with a center slit. batch_size groups whole sheets for signature and cut-fold only.",
+            "enum": [
+              "cut-stack",
+              "signature",
+              "cut-fold",
+              "quarto",
+              "mini-zine"
+            ],
+            "title": "Imposition",
+            "type": "string"
+          },
+          "binding": {
+            "default": "right",
+            "enum": [
+              "right",
+              "left"
+            ],
+            "title": "Binding",
+            "type": "string"
+          },
+          "batch_size": {
+            "default": 0,
+            "description": "Sheets per batch or signature, 0 = whole book",
+            "maximum": 10000,
+            "minimum": 0,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "signature_padding": {
+            "default": "center",
+            "description": "When two faces are missing, put a blank opening at the center or pad the end. Other padding goes at the end.",
+            "enum": [
+              "center",
+              "end"
+            ],
+            "title": "Signature Padding",
+            "type": "string"
+          },
+          "signature_mode": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "balanced",
+              "custom"
+            ],
+            "description": "Signature or cut-fold only. Defaults to fixed, or custom with explicit breaks. Balanced uses batch_size as the maximum."
+          },
+          "signature_breaks": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 20000,
+              "multipleOf": 2
+            },
+            "minItems": 1,
+            "maxItems": 10000,
+            "description": "Strictly increasing internal ends in 1-based body positions after specials. Last end implicit. Do not split spreads."
+          },
+          "margin_mm": {
+            "default": 4,
+            "description": "Inset on all edges of each leaf",
+            "minimum": 0,
+            "title": "Margin Mm",
+            "type": "number"
+          },
+          "gutter_mm": {
+            "default": 0,
+            "description": "Additional binding inset",
+            "minimum": 0,
+            "title": "Gutter Mm",
+            "type": "number"
+          },
+          "paper_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PaperProfile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Paper type in schema.paper_profiles. Independent of sheet size. Set to start with the type defaults, omit to inherit. Override gsm and thickness_mm independently.",
+            "title": "Paper Profile"
+          },
+          "gsm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Basis weight in g/m². Explicit null means unknown. Does not change caliper.",
+            "title": "Basis Weight"
+          },
+          "thickness_mm": {
+            "anyOf": [
+              {
+                "maximum": 5,
+                "minimum": 0.001,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Single-sheet thickness in mm. Overrides the paper type estimate without changing the basis weight.",
+            "title": "Thickness Mm"
+          },
+          "creep": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "off"
+            ],
+            "description": "Default auto for signature and cut-fold, off elsewhere. Move each page toward the spine by one caliper per nested layer, limited to the inner inset."
+          },
+          "leaf_mm": {
+            "items": {
+              "maximum": 1200,
+              "minimum": 20,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "copies": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 1
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 96,
+            "pattern": "^[^\\r\\n]*$",
+            "default": ""
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "mono",
+              "color"
+            ],
+            "default": "default"
+          }
+        },
+        "required": [
+          "leaf_mm"
+        ],
+        "additionalProperties": false,
+        "description": "Input file or numbered pages, exact finished leaf size in mm, optional copy count and independent binding, imposition and print rules."
+      },
+      "Gang": {
+        "type": "object",
+        "properties": {
+          "paper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 40,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            ],
+            "default": "A4",
+            "description": "Named paper or [width_mm, height_mm] in physical orientation",
+            "title": "Paper"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Orientation"
+          },
+          "flip": {
+            "default": "long",
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Flip",
+            "type": "string"
+          },
+          "printer": {
+            "$ref": "#/$defs/Printer"
+          },
+          "command": {
+            "const": "gang"
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/GangBook"
+            },
+            "minItems": 1,
+            "maxItems": 32
+          },
+          "rotate": {
+            "type": "boolean",
+            "default": true
+          },
+          "edge_mm": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600,
+            "default": 0
+          },
+          "gap_mm": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 600,
+            "default": 0
+          },
+          "cut_marks": {
+            "type": "boolean",
+            "default": true
+          },
+          "output": {
+            "minLength": 1,
+            "title": "Output",
+            "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          },
+          "stocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/GangSupply"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Shared inventory in priority order. Omit for one unlimited parent size.",
+            "title": "Stocks"
+          },
+          "subset": {
+            "$ref": "#/$defs/Subset"
+          }
+        },
+        "required": [
+          "command",
+          "books"
+        ],
+        "additionalProperties": false,
+        "description": "Pack multiple books onto compatible physical stock with straight cuts. Omit output for preview; provide a PDF or ZIP path to export."
+      },
+      "GangSupply": {
+        "additionalProperties": false,
+        "description": "Shared parent sheets in priority order. A sources selection requires a 1-based book number.",
+        "properties": {
+          "paper_profile": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PaperProfile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Paper type in schema.paper_profiles. Independent of sheet size. Set to start with the type defaults, omit to inherit. Override gsm and thickness_mm independently.",
+            "title": "Paper Profile"
+          },
+          "thickness_mm": {
+            "anyOf": [
+              {
+                "maximum": 5,
+                "minimum": 0.001,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Single-sheet thickness in mm. Overrides the paper type estimate without changing the basis weight.",
+            "title": "Thickness Mm"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 1200,
+                  "minimum": 40,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              }
+            ],
+            "title": "Paper"
+          },
+          "sheets": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Available sheets, omitted for unlimited",
+            "title": "Sheets"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Orientation"
+          },
+          "flip": {
+            "anyOf": [
+              {
+                "enum": [
+                  "long",
+                  "short"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Flip"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 64,
+            "pattern": "^[^\\r\\n]*$",
+            "title": "Label",
+            "type": "string"
+          },
+          "mode": {
+            "default": "default",
+            "description": "Printer instruction only, original colors preserved",
+            "enum": [
+              "default",
+              "color",
+              "mono"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 10000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "maxLength": 60000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Original body IDs, e.g. 2,5-7. Applies to the whole leaf.",
+            "title": "Sources"
+          },
+          "gsm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Basis weight in g/m². Explicit null means unknown. Does not change caliper.",
+            "title": "Basis Weight"
+          },
+          "book": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          }
+        },
+        "required": [
+          "paper"
+        ],
+        "title": "Gang supply",
+        "type": "object"
       }
     },
     "discriminator": {
@@ -2058,7 +2671,8 @@
         "sort": "#/$defs/Sort",
         "thumbnail": "#/$defs/Thumbnail",
         "printers": "#/$defs/Printers",
-        "calibrate": "#/$defs/Calibrate"
+        "calibrate": "#/$defs/Calibrate",
+        "gang": "#/$defs/Gang"
       },
       "propertyName": "command"
     },
@@ -2092,6 +2706,9 @@
       },
       {
         "$ref": "#/$defs/Calibrate"
+      },
+      {
+        "$ref": "#/$defs/Gang"
       }
     ],
     "$schema": "https://json-schema.org/draft/2020-12/schema"
@@ -2432,9 +3049,28 @@
           "mode": "color"
         }
       ]
+    },
+    {
+      "command": "gang",
+      "books": [
+        {
+          "pages": 2,
+          "leaf_mm": [
+            148,
+            210
+          ]
+        },
+        {
+          "pages": 4,
+          "leaf_mm": [
+            105,
+            148
+          ]
+        }
+      ]
     }
   ],
-  "schema_version": "1.2.0",
+  "schema_version": "1.5.0",
   "features": [
     "geometry_detection",
     "color_detection",
@@ -2448,6 +3084,12 @@
     "resume",
     "copy_grid",
     "balanced_signatures",
-    "custom_signatures"
+    "custom_signatures",
+    "gang",
+    "gang_stocks",
+    "gang_subset",
+    "sheet_marks",
+    "print_chunks",
+    "jam_recovery"
   ]
 }

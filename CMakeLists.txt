@@ -27,7 +27,7 @@ file(READ native/response.schema.json MANGAPR_RESPONSE)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS native/schema.json native/response.schema.json)
 configure_file(native/schema.hpp.in schema.hpp @ONLY)
 
-add_executable(mangapr native/main.cpp native/plan.cpp native/subset.cpp native/printer.cpp native/calibration.cpp native/drivers.cpp native/media.cpp native/output.cpp)
+add_executable(mangapr native/main.cpp native/plan.cpp native/gang.cpp native/subset.cpp native/printer.cpp native/calibration.cpp native/drivers.cpp native/media.cpp native/output.cpp)
 target_compile_features(mangapr PRIVATE cxx_std_20)
 target_compile_definitions(mangapr PRIVATE MANGAPR_VERSION="${MANGAPR_VERSION}")
 target_include_directories(mangapr PRIVATE
@@ -46,7 +46,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 install(TARGETS mangapr RUNTIME DESTINATION bin)
 install(FILES README.md ROADMAP.md CHANGELOG.md LICENSE DESTINATION share/mangapr)
-install(FILES native/schema.json native/response.schema.json native/project.schema.json DESTINATION share/mangapr/native)
+install(FILES native/schema.json native/response.schema.json native/project.schema.json
+    native/gang-project.schema.json DESTINATION share/mangapr/native)
 install(DIRECTORY docs examples DESTINATION share/mangapr PATTERN "bin" EXCLUDE PATTERN "obj" EXCLUDE)
 include(CTest)
 if(BUILD_TESTING)

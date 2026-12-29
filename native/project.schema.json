@@ -374,6 +374,23 @@
         "layout": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}$"
+        },
+        "print_options": {
+          "type": "object",
+          "properties": {
+            "sheet_marks": {
+              "type": "boolean",
+              "default": false,
+              "description": "Add physical sheet IDs only on trim waste. Check subset.items[].marks for printable locations."
+            },
+            "chunk_size": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "description": "Maximum physical sheets per output file or paired two-pass stack. Split before ordering the back pass."
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [

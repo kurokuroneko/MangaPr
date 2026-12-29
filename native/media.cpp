@@ -324,6 +324,8 @@ J documentRequest(const J &j) {
     ctx = owner.get();
     if (!ctx)
         throw runtime_error("cannot create MuPDF context");
+    if (j["command"] == "gang")
+        return gangRequest(j);
     unique_ptr<Source> src;
     if (!str(j, "input").empty())
         src = make_unique<Source>(str(j, "input"));

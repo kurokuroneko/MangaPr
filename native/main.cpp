@@ -208,7 +208,7 @@ J arguments(const vector<string> &args) {
                                       "color", "animation", "allow_printer_access"};
     static const set<string> integers = {"rows", "cols",  "batch_size", "pages",
                                          "page", "sheet", "max_edge"};
-    static const set<string> files = {"specials", "stocks", "print_rules"};
+    static const set<string> files = {"specials", "stocks", "print_rules", "books"};
     J spreads = arr();
     for (size_t i = 2; i < args.size(); i++) {
         auto arg = args[i];
@@ -217,7 +217,7 @@ J arguments(const vector<string> &args) {
         string key = arg.substr(2, eq - 2);
         replace(key.begin(), key.end(), '-', '_');
         require(key != "command" && key != "moves", "invalid option " + arg);
-        if (key == "remaining") {
+        if (key == "remaining" || key == "sheet_marks") {
             require(eq == string::npos, "unexpected flag value");
             j["subset"][key] = true;
             continue;
@@ -231,7 +231,9 @@ J arguments(const vector<string> &args) {
         string s = eq == string::npos ? args[++i] : arg.substr(eq + 1);
         if (key == "sheets" || key == "side" || key == "mark")
             j["subset"][key] = s;
-        else if (key == "completed")
+        else if (key == "chunk_size")
+            j["subset"][key]=parseInt(s);
+        else if (key == "completed" || key == "recovery")
             j["subset"][key] = readJson(s);
         else if (integers.contains(key))
             j[key] = parseInt(s);
@@ -240,7 +242,7 @@ J arguments(const vector<string> &args) {
         else if (files.contains(key)) {
             j[key] = readJson(s);
             require(j[key].is_array(), "expected JSON array");
-        } else if (key == "margin_mm" || key == "gutter_mm" || key == "thickness_mm" || key == "gsm")
+        } else if (key == "gap_mm" || key == "edge_mm" || key == "margin_mm" || key == "gutter_mm" || key == "thickness_mm" || key == "gsm")
             j[key] = number(s);
         else if (key == "move") {
             auto p = s.rfind(':');
@@ -308,7 +310,7 @@ int run(vector<string> args) {
     if (args.size() < 2 || args[1] == "--help" || args[1] == "-h" ||
         (args.size() > 2 && args[2] == "--help")) {
         cout
-            << "MangaPr C++  |  schema, printers, calibrate, sort, reorder, inspect, thumbnail, plan, export, proof, "
+            << "MangaPr C++  |  schema, printers, calibrate, sort, reorder, inspect, thumbnail, plan, export, gang, proof, "
                "run, stdio\n"
 #ifdef MANGAPR_WITH_GUI
                "mangapr gui [--no-browser]\n"
@@ -331,8 +333,10 @@ int run(vector<string> args) {
                "  signature: 1x2, outside first, N sheets per signature (0 = one booklet)\n"
                "  plan [--detail first|all|summary --sheet N]  export --output FILE [--cut-marks "
                "--overwrite]\n"
-               "  plan/export [--sheets 2,5-7] [--side both|front|back] [--completed FILE]\n"
+               "  plan/export/gang [--sheets 2,5-7] [--side both|front|back] [--completed FILE]\n"
+               "              [--chunk-size N] [--sheet-marks] [--recovery FILE]\n"
                "              [--remaining] [--mark printed|pending] (global physical sheets)\n"
+               "mangapr gang --books books.json [--stocks supplies.json] [--paper A4 --flip long --gap-mm 0 --edge-mm 0 --output books.zip]\n"
                "mangapr proof --output FILE.pdf  |  mangapr schema for versions, request/response schemas and examples\n";
         return 0;
     }

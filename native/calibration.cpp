@@ -153,7 +153,7 @@ void applyCalibrations(const J &printer, J &plan) {
                     }
             }
             info["edge_risk"] = risk;
-            info["mark_risk"] = (stock.contains("guides_mm") || stock.contains("fold_mm") ||
+            info["mark_risk"] = (plan.contains("books") || stock.contains("guides_mm") || stock.contains("fold_mm") ||
                                  stock.contains("trim_box_mm") || !stock["cuts_mm"]["x"].empty() ||
                                  !stock["cuts_mm"]["y"].empty()) &&
                                 (area[0] > 0 || area[1] > 0 || area[2] < s.w || area[3] < s.h);

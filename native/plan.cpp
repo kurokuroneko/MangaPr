@@ -86,7 +86,7 @@ Size dimensions(J paper, string dir) {
 }
 // Paper type is independent of cut size. A new type starts with its nominal
 // defaults. Overrides without a type inherit the other fields from the job.
-static J paperSettings(const J &spec, const J &parent = nullptr) {
+J paperSettings(const J &spec, const J &parent) {
     auto id = str(spec, "paper_profile");
     J result = parent;
     if (!id.empty() || parent.is_null()) {
@@ -146,6 +146,71 @@ struct Creep {
             box = std::move(moved);
     }
 };
+// Physical packing can give two copies different calipers. Traverse each
+// signature in binding order, independent of parent sheet and PDF order.
+void gangThickness(const J &request, J &result) {
+    using Key = pair<int, int>;
+    map<Key, map<int, pair<J *, double>>> pieces;
+    map<Key, double> extra;
+    for (auto &sheet : result["items"]) {
+        double mm = result["stocks"].at(integer(sheet, "stock_id") - 1)["thickness_mm"];
+        for (auto &piece : sheet["pieces"])
+            pieces[{piece["book"], piece["copy"]}][piece["book_sheet"]] = {&piece, mm};
+    }
+    for (const auto &s : result["inserts"])
+        extra[{s["book"], s["copy"]}] += s["thickness_mm"].get<double>();
+    auto rounded = [](double value) { return round(value * 1e6) / 1e6; };
+    for (auto &info : result["books"]) {
+        int id = info["id"];
+        const auto &spec = request["books"].at(id - 1);
+        Creep creep(spec, paperSettings(spec));
+        J details = arr();
+        for (int copy = 1; copy <= integer(info, "copies"); ++copy) {
+            Key k{id, copy};
+            auto &ordered = pieces[k];
+            double total = extra[k];
+            J batches = info["batches"];
+            int index = 0;
+            for (auto &batch : batches) {
+                double outer = 0, stack = 0;
+                int count = batch["sheets"], layers = integer(batch, "paper_layers") / count;
+                double first = ordered.at(index + 1).second;
+                bool same = true;
+                for (int i = 0; i < count; ++i) {
+                    auto [piece, mm] = ordered.at(++index);
+                    stack += layers * mm;
+                    same &= mm == first;
+                    if (!creep.strips)
+                        continue;
+                    creep.caliper = mm;
+                    for (auto side : {"front", "back"}) {
+                        int slot = 0;
+                        for (auto &cell : piece->at(side)) {
+                            cell["box_mm"] = cell["box_before_mm"];
+                            creep.place(cell, slot / 2, slot % 2, outer);
+                            ++slot;
+                        }
+                    }
+                    if (i + 1 == count)
+                        batch["creep"] = creep.summary(count, outer);
+                    outer += mm * creep.strips;
+                }
+                if (same)
+                    batch["thickness_mm"] = first;
+                else
+                    batch.erase("thickness_mm");
+                batch["estimated_stack_mm"] = rounded(stack);
+                total += stack;
+            }
+            details.push_back({{"copy", copy},
+                               {"estimated_stack_mm", rounded(total)},
+                               {"batches", std::move(batches)}});
+        }
+        info["estimated_stack_mm"] = details.front()["estimated_stack_mm"];
+        info["batches"] = details.front()["batches"];
+        info["copy_details"] = std::move(details);
+    }
+}
 struct Layout {
     Size paper, leaf;
     J paperInfo;

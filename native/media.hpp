@@ -75,5 +75,7 @@ struct Source {
     void openZip();
     string read(const Entry &e);
 };
-void save(const J &request, J &plan, Source *src);
+using Sources = vector<unique_ptr<Source>>;
+J gangRequest(const J &j);
+void save(const J &request, J &plan, Source *src, const Sources *books = nullptr);
 } // namespace mp

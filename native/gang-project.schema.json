@@ -1,0 +1,69 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "MangaPr/Gang/1"
+    },
+    "view": {
+      "type": "object",
+      "properties": {
+        "sheet": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cut": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "layout": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "sheet",
+        "cut",
+        "layout"
+      ],
+      "additionalProperties": false
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "pdf",
+              "cbz",
+              "zip",
+              "images",
+              "numbered"
+            ]
+          },
+          "hashes": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "hashes"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "format",
+    "view",
+    "sources"
+  ],
+  "additionalProperties": false
+}

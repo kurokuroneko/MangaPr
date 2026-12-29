@@ -18,7 +18,7 @@ if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne $tag) {
 $name = "MangaPr-$tag-windows-x64"
 Copy-Item LICENSE, README.md, ROADMAP.md, CHANGELOG.md, native/schema.json, native/response.schema.json $stage
 $native = New-Item -ItemType Directory -Path "$stage/native"
-Copy-Item native/schema.json, native/response.schema.json, native/project.schema.json $native
+Copy-Item native/schema.json, native/response.schema.json, native/project.schema.json, native/gang-project.schema.json $native
 Copy-Item docs $stage -Recurse
 # Extract the standalone request root without changing JSON types or $ref bases.
 $schemaDoc = [System.Text.Json.JsonDocument]::Parse([string](Get-Content native/schema.json -Raw))
@@ -27,7 +27,7 @@ try {
         $schemaDoc.RootElement.GetProperty('request_schema').GetRawText())
 } finally { $schemaDoc.Dispose() }
 $newExamples = New-Item -ItemType Directory -Path "$stage/examples"
-Copy-Item examples/color-check.pdf, examples/plan.json, examples/print-rules.json, examples/specials.json, examples/stocks.json, examples/printer.json, examples/calibration.json $newExamples
+Copy-Item examples/color-check.pdf, examples/gang-books.json, examples/gang-stocks.json, examples/plan.json, examples/print-rules.json, examples/specials.json, examples/stocks.json, examples/printer.json, examples/calibration.json $newExamples
 Copy-Item examples/contract $newExamples -Recurse
 $clients = New-Item -ItemType Directory -Path "$newExamples/clients"
 Copy-Item examples/clients/*.cs, examples/clients/*.csproj, examples/clients/*.cpp, examples/clients/*.rs, examples/clients/*.mts $clients
