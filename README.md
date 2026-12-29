@@ -18,11 +18,11 @@ MangaPr is a C++20 command-line tool for duplex cut-and-stack and folded signatu
 .\mangapr.exe proof --paper A4 --rows 2 --cols 2 --flip long --output proof.pdf
 ```
 
-可用 `Get-FileHash .\MangaPr-v0.3.0-windows-x64.zip -Algorithm SHA256` 校验下载文件。按实际版本替换文件名，与同一发布页的 `.sha256` 文件对照。下文的构建示例使用 `./build/bin/mangapr`，免安装版在 PowerShell 中改用 `.\mangapr.exe`。
+可用 `Get-FileHash .\MangaPr-v0.3.1-windows-x64.zip -Algorithm SHA256` 校验下载文件。按实际版本替换文件名，与同一发布页的 `.sha256` 文件对照。下文的构建示例使用 `./build/bin/mangapr`，免安装版在 PowerShell 中改用 `.\mangapr.exe`。
 
 ## 多书合版
 
-`gang` 可把不同书稿、开本和装订方式拼到同一张原纸。v0.3.0 使用协议 1、Schema 1.5.0。每本书独立设置成品宽高和份数。保持原大，允许旋转 90°。CLI 在几种直线裁切方案里优先选用纸少的方案，再优先共纸和少裁切。未穷举全部排法。
+`gang` 可把不同书稿、开本和装订方式拼到同一张原纸。v0.3.1 使用协议 1、Schema 1.5.0。每本书独立设置成品宽高和份数。保持原大，允许旋转 90°。CLI 在几种直线裁切方案里优先选用纸少的方案，再优先共纸和少裁切。未穷举全部排法。
 
 ```powershell
 .\mangapr.exe gang --paper A4 --flip long --books examples/gang-books.json
@@ -37,7 +37,7 @@ MangaPr is a C++20 command-line tool for duplex cut-and-stack and folded signatu
 
 ## 同纸多本与分帖
 
-适用于 v0.3.0，协议 1，Schema 1.5.0。旧版 v0.2.0 不含以下参数。
+适用于 v0.3.1，协议 1，Schema 1.5.0。旧版 v0.2.0 不含以下参数。
 
 ```powershell
 # A4 纵向，上下各排一份对折小册。100% 双面打印，沿中间横线裁开
@@ -268,6 +268,8 @@ ctest --test-dir build --output-on-failure
 ./build/bin/mangapr --version
 ```
 
+维护者可用 `python tests/geometry.py ./build/bin/mangapr.exe --seed 3101 --cases 100` 复现 GitHub Actions 的几何检查。脚本只用 Python 标准库，换用其他种子可扩充随机样本。失败时会输出种子和最后一条 JSON 请求。
+
 构建、运行 CLI 和 CTest 均无需安装 Python。额外的开发期 [Schema 校验](docs/Versioning.md)使用 Python。本仓库仅包含命令行项目。要在普通 PowerShell 或其他目录运行，可在 PowerShell 中执行 [copy-runtime.ps1](https://github.com/kurokuroneko/MangaPr/blob/main/copy-runtime.ps1)，把本地 MSYS2 依赖复制到可执行文件旁。工具链安装到其他位置时请传 `-LibraryDirs`。
 
 ```powershell
@@ -368,11 +370,11 @@ echo '{"command":"plan","pages":198,"batch_size":10,"detail":"summary"}' | ./bui
 
 从源码完成 Release 构建后，在项目根目录用 PowerShell 7 运行 `./package-windows.ps1`。自定义 MSYS2 安装路径可传 `-MsysRoot D:\msys64`。脚本从安装记录收集依赖许可证和源码地址，在独立目录解压并测试，成功后将 ZIP 和 SHA-256 文件写入 `dist/`。
 
-维护者将版本标签推到 GitHub 后，[Windows CLI 工作流](https://github.com/kurokuroneko/MangaPr/blob/main/.github/workflows/windows.yml) 自动构建、测试并发布。标签格式为 `v主版本.次版本.修订号`，例如 `v0.3.0`。带后缀的版本（例如 `v0.3.0-rc.1`）标记为预发布。标签的基础版本必须与 CMakeLists.txt 一致，见[版本管理](docs/Versioning.md)。以下为发布示例，已经存在的标签不要重复创建。
+维护者将版本标签推到 GitHub 后，[Windows CLI 工作流](https://github.com/kurokuroneko/MangaPr/blob/main/.github/workflows/windows.yml) 自动构建、测试并发布。标签格式为 `v主版本.次版本.修订号`，例如 `v0.3.1`。带后缀的版本（例如 `v0.3.1-rc.1`）标记为预发布。标签的基础版本必须与 CMakeLists.txt 一致，见[版本管理](docs/Versioning.md)。以下为发布示例，已经存在的标签不要重复创建。
 
 ```bash
-git tag -a v0.3.0 -m "MangaPr CLI v0.3.0"
-git push origin v0.3.0
+git tag -a v0.3.1 -m "MangaPr CLI v0.3.1"
+git push origin v0.3.1
 ```
 
 ## 许可

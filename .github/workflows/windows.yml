@@ -49,6 +49,15 @@ jobs:
         env:
           MSYS_ROOT: ${{ steps.build.outputs.msysroot }}
         run: ./package-windows.ps1 -MsysRoot $env:MSYS_ROOT
+      - name: Check randomized imposition and geometry in the Windows ZIP
+        shell: pwsh
+        run: |
+          $archive = Get-Item dist/*.zip
+          $check = Join-Path $env:RUNNER_TEMP 'client-check'
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $check
+          $root = Join-Path $check $archive.BaseName
+          python tests/geometry.py "$root/mangapr.exe" --seed 3101 --cases 100
+          if ($LASTEXITCODE) { throw 'Geometry validation failed' }
       - name: Verify public schemas and clients using only the ZIP
         shell: pwsh
         env:
@@ -59,7 +68,6 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not install test dependency' }
           $archive = Get-Item dist/*.zip
           $check = Join-Path $env:RUNNER_TEMP 'client-check'
-          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $check
           $root = Join-Path $check $archive.BaseName
           python tests/contract.py $root
           if ($LASTEXITCODE) { throw 'Contract validation failed' }

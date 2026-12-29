@@ -2,6 +2,31 @@
 #include "core.hpp"
 
 namespace mp {
+// Keep the PDF and the waste-label exclusion zones on exactly the same ticks.
+vector<TrimTick> insertTicks(const J &insert) {
+    const auto &box = insert.at("trim_box_mm");
+    vector<TrimTick> ticks;
+    auto add = [&](bool vertical, double at, bool fold = false) {
+        const int axis = vertical ? 1 : 0;
+        const double gap = box[axis];
+        if (gap < 1)
+            return;
+        for (int sign : {-1, 1}) {
+            double edge = box[axis + (sign < 0 ? 0 : 2)];
+            double start = edge + sign * .5, end = edge + sign * min(5.5, gap);
+            ticks.push_back(vertical ? TrimTick{at, start, at, end, fold}
+                                     : TrimTick{start, at, end, at, fold});
+        }
+    };
+    for (int i : {0, 2}) {
+        add(true, box[i]);
+        add(false, box[i + 1]);
+    }
+    for (const auto &fold : insert.at("folds"))
+        add(fold["axis"] == "x", fold["at_mm"], true);
+    return ticks;
+}
+
 namespace {
 // Try only strips outside the union of all finished pieces. Never count
 // content margins, gutters, blank panels or spaces needed by another book.
@@ -60,6 +85,9 @@ J sheetMark(const J &p, const J &sheet, const J &stock, int id, bool back) {
     };
     // Place near the trim, away from the printer's unprintable outside edge.
     constexpr double length = 47, height = 3.6, inset = .7;
+    vector<TrimTick> ticks;
+    if (!back && stock.contains("trim_box_mm"))
+        ticks = insertTicks(stock);
     // Stay clear of long guillotine lines and the spine when a better
     // position exists. Prefer an inset that also works on uncalibrated devices.
     for (double outer : {4., .25})
@@ -78,6 +106,18 @@ J sheetMark(const J &p, const J &sheet, const J &stock, int id, bool back) {
                     y + high > h - outer)
                     continue;
                 bool crossing = false;
+                auto intersects = [&](double a, double b, double c, double d) {
+                    constexpr double clearance = .3;
+                    return min(a, c) <= x + width + clearance && max(a, c) >= x - clearance &&
+                           min(b, d) <= y + high + clearance && max(b, d) >= y - clearance;
+                };
+                for (const auto &tick : ticks)
+                    crossing |= intersects(tick.x, tick.y, tick.u, tick.v);
+                if (!back && stock.contains("guides_mm"))
+                    for (const auto &guide : stock["guides_mm"]) {
+                        const auto &a = guide.at("segment");
+                        crossing |= intersects(a[0], a[1], a[2], a[3]);
+                    }
                 if (!back && stock.contains("cuts_mm")) {
                     for (double u : stock["cuts_mm"]["x"])
                         crossing |= x <= u && u <= x + width;
@@ -90,9 +130,7 @@ J sheetMark(const J &p, const J &sheet, const J &stock, int id, bool back) {
                 }
                 if (!back && sheet.contains("pieces"))
                     for (const auto &cut : sheet["cuts_mm"])
-                        crossing |= cut[0].get<double>() <= x + width &&
-                                    cut[2].get<double>() >= x && cut[1].get<double>() <= y + high &&
-                                    cut[3].get<double>() >= y;
+                        crossing |= intersects(cut[0], cut[1], cut[2], cut[3]);
                 if (crossing)
                     continue;
                 ostringstream label;

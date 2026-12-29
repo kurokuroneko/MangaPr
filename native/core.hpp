@@ -84,6 +84,11 @@ J reorder(const J &j, int n);
 J plan(const J &j, int pages);
 J paperSettings(const J &spec, const J &parent = nullptr);
 void gangThickness(const J &request, J &result);
+struct TrimTick {
+    double x, y, u, v;
+    bool fold;
+};
+vector<TrimTick> insertTicks(const J &insert);
 J selectSheets(const J &p, const J &options);
 J documentRequest(const J &j);
 } // namespace mp

@@ -103,28 +103,8 @@ struct Canvas {
             line(0, y, w, y, "[3 3]", .4);
     }
     void trim(const J &spec) {
-        Rect t(spec["trim_box_mm"]);
-        auto tick = [&](bool vertical, double v, bool fold = false) {
-            double gap = vertical ? t.y : t.x;
-            if (gap < 1)
-                return;
-            auto dash = fold ? "[2 2]" : "[]";
-            double length = min(5., gap - .5);
-            for (int sign : {-1, 1}) {
-                double edge = vertical ? (sign < 0 ? t.y : t.b) : (sign < 0 ? t.x : t.r);
-                double u = edge + sign * .5, z = edge + sign * (.5 + length);
-                if (vertical)
-                    line(v, u, v, z, dash);
-                else
-                    line(u, v, z, v, dash);
-            }
-        };
-        tick(true, t.x);
-        tick(true, t.r);
-        tick(false, t.y);
-        tick(false, t.b);
-        for (auto &fold : spec["folds"])
-            tick(fold["axis"] == "x", fold["at_mm"], true);
+        for (const auto &tick : insertTicks(spec))
+            line(tick.x, tick.y, tick.u, tick.v, tick.fold ? "[2 2]" : "[]");
         if (!spec["relief_box_mm"].is_null()) {
             Rect box(spec["relief_box_mm"]);
             double x = spec["binding"] == "right" ? box.x : box.r;
@@ -784,9 +764,12 @@ void writeGang(const J &p, const Sources &books, const fs::path &path, bool bund
             zip.file(file, tmp);
             list << file << "  ";
         }
-        if (manual)
+        if (manual) {
+            const auto &info = s.at("calibration");
+            testPDF(info, "guide", tmp);
+            zip.file(info["manual"]["guide_file"], tmp);
             list << str(s["calibration"]["manual"], "instruction");
-        else if (integer(s, "sides") == 1)
+        } else if (integer(s, "sides") == 1)
             list << (insert ? "单面，仅印第 1 面" : "单面");
         else
             list << (s["flip"] == "long" ? "长边翻转" : "短边翻转");

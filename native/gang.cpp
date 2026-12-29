@@ -32,9 +32,24 @@ struct Group {
 };
 using Queue = map<int, deque<Piece>>;
 
+enum class Strategy { tight, upright, grid };
+
+// Replay a bounded tree of alternative placements only on a stock shortage.
+// Each bit picks the runner-up at one branching point, across all supplies.
+struct Search {
+    Strategy strategy;
+    unsigned alternatives = 0;
+    bool rotates() const { return strategy != Strategy::upright; }
+    bool takeSecond() {
+        bool result = alternatives & 1;
+        alternatives >>= 1;
+        return result;
+    }
+};
+
 // A cut separates two rectangles completely. Later cuts only span the remaining
 // rectangle, so no cut through a small leaf can sever a neighbouring spine.
-vector<Parent> pack(Queue &pending, Size paper, double edge, double gap, bool rotate,
+vector<Parent> pack(Queue &pending, Size paper, double edge, double gap, Search &search,
                     bool preferMix, bool splitVertical, int limit, const map<int, int> &options) {
     vector<Parent> result;
     while (!pending.empty() && int(result.size()) < limit) {
@@ -51,26 +66,36 @@ vector<Parent> pack(Queue &pending, Size paper, double edge, double gap, bool ro
         while (!free.empty() && !pending.empty()) {
             Area a = free.back();
             free.pop_back();
-            int selected = 0;
-            bool turn = false;
-            tuple<int, bool, double, double, double> best{};
+            struct Choice {
+                int id = 0;
+                bool turn = false;
+                tuple<int, bool, double, double, double, double> score{};
+            } best, second;
             for (auto &[book, q] : pending) {
                 auto [w, h] = q.front().size;
-                for (int r = 0; r <= int(rotate); ++r, swap(w, h)) {
+                const int orientations = search.rotates() && w != h ? 2 : 1;
+                for (int r = 0; r < orientations; ++r, swap(w, h)) {
                     if (w > a.w + eps || h > a.h + eps)
                         continue;
+                    double capacity = 0;
+                    if (search.strategy == Strategy::grid)
+                        capacity = floor((a.w + gap + eps) / (w + gap)) *
+                                   floor((a.h + gap + eps) / (h + gap));
                     auto score = make_tuple(options.empty() ? 0 : -options.at(book),
                                             preferMix && !used.contains(q.front().book), w * h,
-                                            -min(a.w - w, a.h - h), splitVertical ? h : w);
-                    if (!selected || score > best) {
-                        selected = book;
-                        best = score;
-                        turn = r;
-                    }
+                                            capacity, -min(a.w - w, a.h - h), splitVertical ? h : w);
+                    if (!best.id || score > best.score) {
+                        second = best;
+                        best = {book, bool(r), score};
+                    } else if (!second.id || score > second.score)
+                        second = {book, bool(r), score};
                 }
             }
-            if (!selected)
+            if (!best.id)
                 continue;
+            const auto &choice = second.id && search.takeSecond() ? second : best;
+            int selected = choice.id;
+            bool turn = choice.turn;
             auto &q = pending.at(selected);
             auto piece = q.front();
             q.pop_front();
@@ -320,7 +345,8 @@ bool fits(Size piece, Size paper, double edge, bool rotate) {
 // Try the supplies in the user's order. The scarce-first pass protects books
 // that cannot use later, smaller sheets. All output modes draw from one counter.
 Candidate allocate(const map<string, Group> &groups, const J &supplies, const J &inventory,
-                   double edge, double gap, bool rotate, bool mix, bool vertical, bool scarce) {
+                   double edge, double gap, Search search, bool mix, bool vertical, bool scarce) {
+    const bool rotate = search.rotates();
     Candidate out;
     out.used.resize(supplies.size());
     struct Work {
@@ -403,7 +429,7 @@ Candidate allocate(const map<string, Group> &groups, const J &supplies, const J 
         for (auto *pool : order) {
             int limit = integer(s, "available", 10000) - out.used[i];
             static const map<int, int> any;
-            auto pages = pack(pool->pending, paper, edge, gap, rotate, mix, vertical, limit,
+            auto pages = pack(pool->pending, paper, edge, gap, search, mix, vertical, limit,
                               scarce ? pool->options : any);
             for (auto &[origin, q] : pool->pending)
                 tasks.at((origin - 1) / 32).pending.at(q.front().book).swap(q);
@@ -470,18 +496,39 @@ J gangRequest(const J &j) {
     int sheets = 0, pdfPages = 0;
     double area = 0, filled = 0;
     vector<Run> runs;
+    // Include every unrotated candidate even when rotation is allowed.
+    vector<Strategy> strategies{Strategy::upright};
+    if (rotate)
+        strategies = {Strategy::tight, Strategy::grid, Strategy::upright};
     if (!supplies.empty()) {
         Candidate best;
-        bool first = true;
-        for (bool scarce : {true, false})
-            for (bool mix : {true, false})
-                for (bool vertical : {true, false}) {
-                    auto attempt = allocate(groups, supplies, inventory, edge, gap, rotate, mix,
-                                            vertical, scarce);
-                    if (first || attempt.score() < best.score())
-                        best = std::move(attempt);
-                    first = false;
-                }
+        bool first = true, uprightFits = false;
+        auto trial = [&](Search search, bool mix, bool vertical, bool scarce) {
+            auto attempt = allocate(groups, supplies, inventory, edge, gap, search, mix,
+                                    vertical, scarce);
+            if (!search.rotates() && !attempt.missing)
+                uprightFits = true;
+            if (first || attempt.score() < best.score())
+                best = std::move(attempt);
+            first = false;
+        };
+        for (auto strategy : strategies)
+            for (bool scarce : {true, false})
+                for (bool mix : {true, false})
+                    for (bool vertical : {true, false})
+                        trial({strategy}, mix, vertical, scarce);
+        // Keep preview latency bounded. Larger jobs retry just the first choice.
+        if (!uprightFits) {
+            const unsigned limit = units <= 128 && supplies.size() <= 12 ? 16 : 2;
+            const bool retryRotations = best.missing != 0;
+            for (auto strategy : strategies) {
+                if (!retryRotations && strategy != Strategy::upright)
+                    continue;
+                for (unsigned mask = 1; mask < limit; ++mask)
+                    for (bool vertical : {true, false})
+                        trial({strategy, mask}, false, vertical, true);
+            }
+        }
         if (best.missing)
             throw Failure("insufficient compatible stock for book " + to_string(best.book) + " (" +
                           num(best.tile.w) + " x " + num(best.tile.h) +
@@ -501,20 +548,24 @@ J gangRequest(const J &j) {
             continue;
         Size size = dimensions(s["paper_mm"]);
         vector<Parent> best;
-        for (bool mix : {true, false})
-            for (bool vertical : {true, false}) {
-                auto pending = group.queues;
-                auto next = pack(pending, size, edge, gap, rotate, mix, vertical, 10000, {});
-                if (!pending.empty()) {
-                    const auto &piece = pending.begin()->second.front();
-                    throw Failure("book " + to_string(piece.book) + ": unfolded size " +
-                                  num(piece.size.w) + " x " + num(piece.size.h) +
-                                  " mm does not fit " + num(size.w - 2 * edge) + " x " +
-                                  num(size.h - 2 * edge) + " mm usable paper");
+        for (auto strategy : strategies)
+            for (bool mix : {true, false})
+                for (bool vertical : {true, false}) {
+                    auto pending = group.queues;
+                    Search search{strategy};
+                    auto next = pack(pending, size, edge, gap, search, mix, vertical, 10000, {});
+                    if (!pending.empty()) {
+                        if (rotate && !search.rotates())
+                            continue;
+                        const auto &piece = pending.begin()->second.front();
+                        throw Failure("book " + to_string(piece.book) + ": unfolded size " +
+                                      num(piece.size.w) + " x " + num(piece.size.h) +
+                                      " mm does not fit " + num(size.w - 2 * edge) + " x " +
+                                      num(size.h - 2 * edge) + " mm usable paper");
+                    }
+                    if (best.empty() || cost(next) < cost(best))
+                        best = std::move(next);
                 }
-                if (best.empty() || cost(next) < cost(best))
-                    best = std::move(next);
-            }
         runs.push_back({std::move(s), std::move(best)});
     }
     for (auto &[s, best] : runs) {

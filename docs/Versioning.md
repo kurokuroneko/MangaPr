@@ -6,7 +6,7 @@
 
 | 标识 | 此版 | 用途 |
 |---|---|---|
-| `schema.result.cli_version` | `0.3.0` | 正式版使用标签去掉 v 的版本，未指定版本的源码构建带 -dev 后缀 |
+| `schema.result.cli_version` | `0.3.1` | 正式版使用标签去掉 v 的版本，未指定版本的源码构建带 -dev 后缀 |
 | 响应顶层 `version` 和 `schema.result.protocol_version` | 整数 1 | 传输与响应外壳的主版本 |
 | `schema.result.schema_version` | `1.5.0` | 请求、响应、装配清单的数据契约 |
 | `project.json` 的 `format` | `MangaPr/1` 或 `MangaPr/Gang/1` | 单书或合版工程容器格式 |

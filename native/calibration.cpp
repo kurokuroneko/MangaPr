@@ -139,6 +139,11 @@ void applyCalibrations(const J &printer, J &plan) {
             } else if (stock.contains("trim_box_mm")) {
                 left = stock["trim_box_mm"][0];
                 top = stock["trim_box_mm"][1];
+            } else if (stock.contains("grid") && plan.contains("leaf_mm")) {
+                // A single cut-stack grid can be smaller than its parent sheet.
+                auto leaf = dimensions(plan["leaf_mm"]);
+                left = max(0., (s.w - stock["grid"][1].get<int>() * leaf.w) / 2);
+                top = max(0., (s.h - stock["grid"][0].get<int>() * leaf.h) / 2);
             }
             double margin = plan["margin_mm"];
             bool risk = false;
