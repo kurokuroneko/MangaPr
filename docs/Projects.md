@@ -23,7 +23,7 @@
 | project.json 路径 | 用法 |
 |---|---|
 | format、kind、hashes | 固定格式名 `MangaPr/1`、原稿种类和摘要 |
-| project.spec | 计划设置白名单见 Schema。paper 保存有方向的毫米数组，显式写入 rows、cols、batch_size、flip、binding、margin_mm、gutter_mm。裁叠省略 imposition，折叠指定模式，可选 printer、stocks 等 |
+| project.spec | 计划设置白名单见 Schema。paper 保存有方向的毫米数组，显式写入 rows、cols、batch_size、flip、binding、margin_mm、gutter_mm。裁叠省略 imposition，折叠指定模式，可选 printer、stocks、copy_grid、signature_mode、signature_breaks 等，省略未启用的能力 |
 | project.edit.order | 1 到原稿数的全排列 |
 | project.edit.selection | 当前选中的位置数组，从 1 开始，至少一项。对应原稿为 order[位置-1] |
 | project.edit.rules、alignment、dismissed | specials 数组、pad 或 strict、忽略的尺寸候选原稿号数组 |

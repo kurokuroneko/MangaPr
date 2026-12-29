@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
-project(MangaPr VERSION 0.2.0 LANGUAGES CXX)
+project(MangaPr VERSION 0.3.0 LANGUAGES CXX)
 # Use the source version unless an explicitly matching release / prerelease tag is supplied.
 if(NOT DEFINED MANGAPR_VERSION)
-    set(MANGAPR_VERSION "${PROJECT_VERSION}")
+    set(MANGAPR_VERSION "${PROJECT_VERSION}-dev")
 endif()
 string(REGEX REPLACE "-.*$" "" MANGAPR_BASE_VERSION "${MANGAPR_VERSION}")
 if(NOT MANGAPR_BASE_VERSION STREQUAL PROJECT_VERSION)

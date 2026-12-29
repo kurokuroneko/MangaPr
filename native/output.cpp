@@ -132,6 +132,8 @@ struct Canvas {
              : axis == "left-right" ? "FLIP L/R"
                                     : "FLIP T/B",
              .036, .235);
+        if (cell.contains("copy"))
+            text("COPY " + cell["copy"].dump(), .036, .295);
     }
     // PDF pages are grafted as Form XObjects. Only the clipping rectangle changes
     // for a spread, so the text, fonts and vector art stay in the original PDF space.
@@ -383,6 +385,10 @@ string assembly(const J &p) {
          << (folded ? "侧。折后尺寸 " : "侧。正文统一裁成 ") << val(p["leaf_mm"], 0) << " × "
          << val(p["leaf_mm"], 1) << " mm。\n"
          << "请在驱动中选择颜色模式，PDF 保留原稿颜色。指定页的另一面使用相同纸张和模式。\n";
+    if (p.contains("copies"))
+        text << "每张正文原纸 " << p["copy_grid"][0] << " 行 × " << p["copy_grid"][1]
+             << " 列，共 " << p["copies"] << " 份。从正面左上逐行编号。先按份裁开，"
+                "同一份按原纸号配齐，再分别装订。下列页号及厚度均按单本计算。\n";
     text << "装订处合计 " << p["paper_layers"] << " 层纸，估厚 " << p["estimated_stack_mm"]
          << " mm（不含胶、折痕及压实影响）。\n";
     auto thickness = [&](const J &s) {
@@ -413,7 +419,7 @@ string assembly(const J &p) {
         text << "先去除外侧余边。折线不可裁开。不同文件的纸张按末尾清单配回原位。\n";
     }
     if (folded) {
-        if (integer(p, "center_blank_after"))
+        if (!p.contains("signatures") && integer(p, "center_blank_after"))
             text << "正文 P" << p["center_blank_after"] << " 后为两面空白。\n";
     }
     auto paper = [&](const J &s) {
@@ -476,6 +482,9 @@ string assembly(const J &p) {
     } else
         body(p);
     for (auto &b : p["batches"]) {
+        if (integer(b, "center_blank_after"))
+            text << "第 " << b["batch"] << " 帖正文 P" << b["center_blank_after"]
+                 << " 后中间留白两面。\n";
         if (folded && p.contains("stocks")) {
             text << "第 " << b["batch"] << (sides == 1 ? " 册" : " 帖") << "，正文 P" << b["first"]
                  << "–" << b["last"] << "，补白 " << b["padding"] << " 面。";
@@ -546,6 +555,8 @@ string assembly(const J &p) {
             << "插页按未插入时的正文叶数定位，同一位置按文件号叠放。正面实线为裁边，虚线为折线。\n";
         for (auto &s : p["inserts"]) {
             int n = s["after_body_leaf"];
+            if (s.contains("copy"))
+                text << "第 " << s["copy"] << " 份  ";
             if (manualPasses(s)) {
                 const auto &m = s["calibration"]["manual"];
                 text << str(m, "front_file") << " + " << str(m, "back_file") << "  "
@@ -682,6 +693,8 @@ void save(const J &j, J &p, Source *src) {
              << "MangaPr 局部打印单 · 原全卷纸号，正文之后为独立插页或折页。\n"
              << "按实际大小 100% 打印，保留空白面。单面文件关闭驱动双面和逆序。"
                 "补背面时仅放入对应纸张，核对进纸方向和顺序。\n";
+        if (p.contains("copies"))
+            list << "正文原纸含 " << p["copies"] << " 份，按整张补印，裁开后各自配齐。\n";
         for (const auto &file : p["subset"]["files"]) {
             int id = file["stock_id"], insert = file["insert"];
             const J &stock = insert ? p["inserts"].at(insert - 1) : id ? p["stocks"].at(id - 1) : p;
@@ -706,6 +719,8 @@ void save(const J &j, J &p, Source *src) {
                  << "  文件内纸号顺序 " << file["sheets"] << "\n";
             if (manualPasses(stock))
                 list << str(file, "instruction") << "\n";
+            if (insert && stock.contains("copy"))
+                list << "第 " << stock["copy"] << " 份 ";
             if (insert)
                 list << "装入全书第 " << stock["assembled_leaf"] << " 张书叶处。\n";
         }

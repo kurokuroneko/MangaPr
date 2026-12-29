@@ -43,6 +43,8 @@ J selectSheets(const J &p, const J &options) {
                   {"requested", wanted[id] != 0},
                   {"selected", name(pick)},
                   {"completed", name(done[id])}};
+        if (insert && sheet.contains("copy"))
+            item["copy"] = sheet["copy"];
         for (int bit : {1, 2}) {
             if (!(valid & bit))
                 continue;

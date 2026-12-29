@@ -126,6 +126,49 @@ for mode in ("signature","cut-fold","quarto","mini-zine"):
 query(command="plan",pages=36,leaf_mm=[105,148],stocks=read("examples/stocks.json"),detail="all")
 query(command="plan",pages=2,specials=[dict(kind="insert",source=1,back=2,trim_mm=[80,110])])
 query(command="plan",pages=8,specials=[dict(kind="spread",source=1)],paper_profile="generic")
+# Every slot has a matching physical verso, including mixed stock and partial output.
+for mode in ("cut-stack","signature","cut-fold","quarto","mini-zine"):
+    for flip in ("long","short"):
+        nested = mode in ("signature","cut-fold")
+        job = dict(pages=34,imposition=mode,copy_grid=[2,2],flip=flip,
+                   detail="all",animation=mode!="cut-stack",subset={"sheets":[1]})
+        if nested:
+            job.update(signature_breaks=[10,22],stocks=[dict(paper="A4"),dict(paper="A3",sources="1")])
+        p = query(command="plan",**job)
+        assert p["copies"]==4 and p["subset"]["sheets"]==1
+        assert p["subset"]["pdf_pages"]==(1 if mode=="mini-zine" else 2)
+        if nested:
+            assert [s["first"] for s in p["signatures"]]==[1,11,23]
+            assert p["stocks"][1]["sheets"]==1
+            assert p["batches"][1]["items"][0]["front"][0]["creep_mm"]==0
+        positions = {k:[] for k in range(1,5)}
+        for batch in p["batches"]:
+            for sheet in batch["items"]:
+                g=p["stocks"][sheet["stock_id"]-1] if nested else p
+                rows,cols=g["grid"]
+                assert len(sheet["front"])==rows*cols
+                for i,cell in enumerate(sheet["front"]):
+                    y,x=divmod(i,cols)
+                    j=y*cols+cols-1-x if g["axis"]=="left-right" else (rows-1-y)*cols+x
+                    if sheet["back"]:
+                        assert sheet["back"][j]["copy"]==cell["copy"]
+                for cell in sheet["front"]+sheet["back"]:
+                    if cell["source"]:
+                        positions[cell["copy"]].append(cell["source"])
+                for panel in g.get("animation",{}).get("panels",[]):
+                    assert sheet["front"][panel["front"]]["copy"]==1
+                    if panel["back"] is not None:
+                        assert sheet["back"][panel["back"]]["copy"]==1
+        assert all(sorted(v)==list(range(1,35)) for v in positions.values())
+
+multi=dict(pages=31,imposition="signature",copy_grid=[1,2],signature_breaks=[10,24],
+           specials=[dict(kind="insert",source=11,trim_mm=[65,100])])
+p=query(command="plan",detail="all",subset={"side":"front"},**multi)
+assert [s["copy"] for s in p["inserts"]]==[1,2]
+assert p["total_sheets"]==p["sheets"]+2 and p["paper_layers"]==19
+assert p["inserts"][0]["after_body_leaf"]==6 and p["inserts"][1]["assembled_leaf"]==7
+assert [s["copy"] for s in p["subset"]["items"][-2:]]==[1,2]
+assert [s["center_blank_after"] for s in p["signatures"]]==[5,17,27]
 with tempfile.TemporaryDirectory() as temp:
     folder=Path(temp)
     for test in ("feed","area","register","verify"):
@@ -137,6 +180,8 @@ with tempfile.TemporaryDirectory() as temp:
         dict(command="export",pages=40,printer=printer,subset={"remaining":True,"completed":{"front":[1]}}),
         dict(command="export",pages=18,imposition="signature",stocks=[dict(paper="A4")]),
         dict(command="proof",printer=printer),
+        dict(command="export",**multi),
+        dict(command="export",**multi,subset={"sheets":[1,10,11],"side":"front"}),
     ]):
         target=folder/(str(i)+(".pdf" if i<2 else ".zip"))
         output=query(output=str(target), **job)

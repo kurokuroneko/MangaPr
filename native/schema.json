@@ -328,6 +328,42 @@
           },
           "subset": {
             "$ref": "#/$defs/Subset"
+          },
+          "copy_grid": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "default": [
+              1,
+              1
+            ],
+            "description": "Rows and columns of identical book copies per physical sheet. rows/cols are per copy."
+          },
+          "signature_mode": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "balanced",
+              "custom"
+            ],
+            "description": "Signature or cut-fold only. Defaults to fixed, or custom with explicit breaks. Balanced uses batch_size as the maximum."
+          },
+          "signature_breaks": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 20000,
+              "multipleOf": 2
+            },
+            "minItems": 1,
+            "maxItems": 10000,
+            "description": "Strictly increasing internal ends in 1-based body positions after specials. Last end implicit. Do not split spreads."
           }
         },
         "required": [
@@ -912,6 +948,42 @@
           },
           "subset": {
             "$ref": "#/$defs/Subset"
+          },
+          "copy_grid": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "default": [
+              1,
+              1
+            ],
+            "description": "Rows and columns of identical book copies per physical sheet. rows/cols are per copy."
+          },
+          "signature_mode": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "balanced",
+              "custom"
+            ],
+            "description": "Signature or cut-fold only. Defaults to fixed, or custom with explicit breaks. Balanced uses batch_size as the maximum."
+          },
+          "signature_breaks": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 20000,
+              "multipleOf": 2
+            },
+            "minItems": 1,
+            "maxItems": 10000,
+            "description": "Strictly increasing internal ends in 1-based body positions after specials. Last end implicit. Do not split spreads."
           }
         },
         "required": [
@@ -1218,6 +1290,21 @@
           },
           "printer": {
             "$ref": "#/$defs/Printer"
+          },
+          "copy_grid": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "default": [
+              1,
+              1
+            ],
+            "description": "Rows and columns of identical book copies per physical sheet. rows/cols are per copy."
           }
         },
         "required": [
@@ -2347,7 +2434,7 @@
       ]
     }
   ],
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "features": [
     "geometry_detection",
     "color_detection",
@@ -2358,6 +2445,9 @@
     "calibration",
     "manual_duplex",
     "partial_export",
-    "resume"
+    "resume",
+    "copy_grid",
+    "balanced_signatures",
+    "custom_signatures"
   ]
 }

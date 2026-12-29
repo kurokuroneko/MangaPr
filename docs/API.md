@@ -91,6 +91,20 @@
 
 **用纸与彩印** 见[库存](../examples/stocks.json)和[印刷规则](../examples/print-rules.json)。`stocks` 按序消耗，`sheets` 省略表示不限，`sources` 为指定原稿预留。统一成品尺寸建议显式给出。`paper_profile` 载入参考值，`gsm` 和 `thickness_mm` 单独覆盖，未知克重传 null。子项省略纸种沿用上级。`print_rules` 以 `source` 指定 `mode:color|mono`，可指定 `paper` 与介质说明 `media`。PDF 保留颜色，实际黑白依赖打印设置。裁叠时正背共用纸叶，折叠时整张原纸共用纸和模式。冲突应让用户修改，用无冲突的计划定位同张原稿。
 
+### 同纸多本与分帖
+
+```jsonl
+{"command":"plan","pages":68,"imposition":"signature","signature_mode":"balanced","batch_size":4,"detail":"summary"}
+{"command":"plan","pages":36,"imposition":"signature","orientation":"portrait","flip":"long","copy_grid":[2,1],"signature_breaks":[10,24],"detail":"all","animation":true}
+{"command":"export","pages":36,"imposition":"signature","orientation":"portrait","flip":"long","copy_grid":[2,1],"signature_breaks":[10,24],"cut_marks":true,"output":"custom.zip"}
+```
+
+- `plan/export/proof.copy_grid=[份数行,份数列]`，缺省 [1,1]，各为 1–4。输入 rows、cols 指单份页位。多份时结果含 copies、copy_grid，实际用纸的 grid_per_copy 是单份网格，grid 是整张网格。混纸时逐张取对应 stock。每个 cell.copy 按原纸正面逐行从 1 编号，背面按翻边对应。对同一原稿，先归组 copy 再找 position。capacity、pages、padding、paper_layers、estimated_stack_mm、assembled_leaves 和 piles 按单本计，sheets、pdf_pages 和库存用量按实际原纸或文件计。各份等大且紧邻，未指定 leaf_mm 时等分基础纸，显式尺寸保持不变。
+- 正文补印选择整张纸上的所有份。独立插页和折页保持各自纸型，各份分别生成文件，按份号再按原插页顺序在正文后编号。读取 inserts[].copy 和 subset.items[].copy。有插页时 total_sheets、total_pdf_pages 计入全部份数的独立用纸，单面插页完整 PDF 保留空白背面。恢复进度要带上完全相同的份数和分帖设置。
+- `signature_mode` 仅对 plan、export 的 signature 与 cut-fold 启用均衡或自定义。默认 fixed 依次装满。balanced 按 batch_size 上限取最少帖数，平均分配整数张，较大的帖在前。上限 0 表示整卷。均衡的是原纸张数，混纸后各帖实际厚度可能不同。
+- `signature_breaks` 为非空正文分界数组。提供时可省略模式，显式指定必须为 custom。先应用 order、moves、specials 和 alignment，再按正文 position 划分。每个数是前一帖包含的最后一页，必须为严格递增的偶数且小于正文总页数，避免下一帖改变正背奇偶。禁止从跨页中间分开。末帖自动延伸到最后一个正文页位。非零 batch_size 依然限制每帖张数。界面可设为 0 让分界决定张数。校样 proof 省略分帖参数。
+- 两种新模式的 `signatures[]` 即使 summary 也列出全书各帖的 first、last、sheets、padding 和 center_blank_after。以每帖自己的 center_blank_after 判断中间留白，null 表示无中心留白。分帖补白不改变正文编号。每帖重置爬移，原纸号跨帖连续。插页在自定义分界上时装在前帖全部补白之后。示例第二条得到 3、4、3 张，P5 和 P17 后各留一对空白。
+
 ## 7–8 · printers 与 calibrate
 
 ```jsonl

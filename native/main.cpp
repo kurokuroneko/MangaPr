@@ -246,7 +246,9 @@ J arguments(const vector<string> &args) {
             auto p = s.rfind(':');
             require(p != string::npos, "expected positions:target");
             j["moves"].push_back({{"pages", s.substr(0, p)}, {"to", parseInt(s.substr(p + 1))}});
-        } else if (key == "order") {
+        } else if (key == "order" || key == "signature_breaks") {
+            if (key == "signature_breaks")
+                require(!s.empty() && s.back() != ',', "expected comma separated positions");
             j[key] = arr();
             istringstream in(s);
             string part;
@@ -254,7 +256,11 @@ J arguments(const vector<string> &args) {
                 j[key].push_back(parseInt(part));
         } else if (key == "spread")
             spreads.push_back({{"kind", "spread"}, {"source", parseInt(s)}});
-        else if (key == "leaf_mm" || (key == "paper" && s.find_first_of("xX") != string::npos)) {
+        else if (key == "copy_grid") {
+            auto p = s.find_first_of("xX");
+            require(p != string::npos, "expected ROWSxCOLS");
+            j[key] = {parseInt(s.substr(0, p)), parseInt(s.substr(p + 1))};
+        } else if (key == "leaf_mm" || (key == "paper" && s.find_first_of("xX") != string::npos)) {
             auto p = s.find_first_of("xX");
             require(p != string::npos, "expected WIDTHxHEIGHT");
             j[key] = {number(s.substr(0, p)), number(s.substr(p + 1))};
@@ -316,6 +322,8 @@ int run(vector<string> args) {
                "long]\n"
                "  [--leaf-mm 105x148 --stocks FILE --specials FILE --print-rules FILE --move 2:5]\n"
                "  [--imposition cut-stack|signature|cut-fold|quarto|mini-zine --batch-size N]\n"
+               "  --copy-grid ROWSxCOLS for identical copies per sheet (also proof)\n"
+               "  plan/export --signature-mode fixed|balanced|custom --signature-breaks 12,28\n"
                "  cut-fold: nest two strips. quarto: cross-fold. mini-zine: one-sided, center slit.\n"
                "  --creep auto|off for signature and cut-fold (default auto)\n"
                "  [--paper-profile TYPE] [--gsm G] [--thickness-mm MM] [--printer FILE] (see schema)\n"

@@ -20,6 +20,24 @@ MangaPr is a C++20 command-line tool for duplex cut-and-stack and folded signatu
 
 可用 `Get-FileHash .\MangaPr-v0.2.0-windows-x64.zip -Algorithm SHA256` 校验下载文件。按实际版本替换文件名，与同一发布页的 `.sha256` 文件对照。下文的构建示例使用 `./build/bin/mangapr`，免安装版在 PowerShell 中改用 `.\mangapr.exe`。
 
+## 同纸多本与分帖
+
+适用于开发版 0.3.0-dev，协议 1，Schema 1.2.0。旧版 v0.2.0 不含以下参数。
+
+```powershell
+# A4 纵向，上下各排一份对折小册。100% 双面打印，沿中间横线裁开
+.\mangapr.exe proof --imposition signature --orientation portrait --flip long --copy-grid 2x1 --binding left --output twins.pdf
+# 68 页，17 张分成 4、4、3、3、3 张
+.\mangapr.exe plan --pages 68 --imposition signature --batch-size 4 --signature-mode balanced --detail summary
+# 36 页，在正文 P10、P24 后分帖，同时拼两份，附装配单
+.\mangapr.exe export --pages 36 --imposition signature --orientation portrait --flip long --copy-grid 2x1 --signature-breaks 10,24 --cut-marks --output custom.zip
+```
+
+- `--copy-grid 行x列` 将每份相同的正文排在同一原纸上，默认 1×1，每维 1–4。覆盖五种拼版方式。每份保留自己的网格和叠号，先沿份与份之间的裁线分开，再分别配帖或合叠。编号校样有 COPY 份号。实际成品受最小书叶尺寸、留白及折叠网格限制。明确指定成品尺寸时，放不下会报错。
+- 对折套帖和裁一刀套帖支持 `--signature-mode fixed|balanced|custom`。默认 fixed 按上限排满。balanced 先取最少帖数，余张从第一帖开始每帖多分一张。`--batch-size 0` 无上限，均衡时整本一帖。
+- `--signature-breaks 10,24` 自动启用 custom。按调序、拆跨页和抽出插页后的正文 P 页码指定分界，包含对位空白，不数分帖补白。用逗号分隔递增偶数，末页自动收尾，每帖单独补白。不可切开跨页。非零 batch-size 仍是上限。自定义校样请用 export 导出编号样书，proof 固定试印单份网格和翻边，支持同纸多本。
+- [完整接口](docs/API.md#同纸多本与分帖)包含返回字段、插页处理和动画坐标。混纸、校准和局部补印继续使用原纸尺寸和全卷纸号。
+
 ## 先试印两张纸
 
 免安装版可直接打印上一步生成的 `proof.pdf`。从源码构建的用户可在项目根目录的 MSYS2 CLANG64 终端运行以下命令。

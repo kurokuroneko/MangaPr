@@ -1374,6 +1374,10 @@
           "minItems": 4,
           "maxItems": 4,
           "description": "Left, top, right, bottom in mm from the upper-left of this face."
+        },
+        "copy": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
@@ -1499,6 +1503,17 @@
         "stock_id": {
           "type": "integer",
           "minimum": 1
+        },
+        "center_blank_after": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1733,6 +1748,48 @@
           },
           "minItems": 2,
           "maxItems": 2
+        },
+        "copies": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "copy_grid": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "default": [
+            1,
+            1
+          ],
+          "description": "Rows and columns of identical book copies per physical sheet. rows/cols are per copy."
+        },
+        "grid_per_copy": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "fold_sheet_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "fold_guides_mm": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Guide"
+          }
         }
       },
       "required": [
@@ -1976,6 +2033,10 @@
         },
         "media": {
           "type": "string"
+        },
+        "copy": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
@@ -2156,6 +2217,10 @@
               }
             ]
           }
+        },
+        "copy": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
@@ -2535,6 +2600,75 @@
         },
         "subset": {
           "$ref": "#/$defs/SubsetResult"
+        },
+        "copies": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "copy_grid": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "default": [
+            1,
+            1
+          ],
+          "description": "Rows and columns of identical book copies per physical sheet. rows/cols are per copy."
+        },
+        "grid_per_copy": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "fold_sheet_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "fold_guides_mm": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Guide"
+          }
+        },
+        "signature_mode": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "balanced",
+            "custom"
+          ],
+          "description": "Signature or cut-fold only. Defaults to fixed, or custom with explicit breaks. Balanced uses batch_size as the maximum."
+        },
+        "signature_breaks": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 20000,
+            "multipleOf": 2
+          },
+          "minItems": 0,
+          "maxItems": 10000,
+          "description": "Strictly increasing internal ends in 1-based body positions after specials. Last end implicit. Do not split spreads."
+        },
+        "signatures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Signature"
+          }
         }
       },
       "required": [
@@ -2950,6 +3084,45 @@
           "error"
         ]
       }
+    },
+    "Signature": {
+      "type": "object",
+      "properties": {
+        "first": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "last": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sheets": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "center_blank_after": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "first",
+        "last",
+        "sheets",
+        "padding",
+        "center_blank_after"
+      ]
     }
   }
 }

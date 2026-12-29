@@ -6,9 +6,9 @@
 
 | 标识 | 此版 | 用途 |
 |---|---|---|
-| `schema.result.cli_version` | `0.2.0` | 二进制发布版本，对应 Git 标签 v0.2.0，预发布可带 -rc.1 |
+| `schema.result.cli_version` | `0.3.0-dev` | main 开发版标记，打标签构建时取标签去掉 v 的版本 |
 | 响应顶层 `version` 和 `schema.result.protocol_version` | 整数 1 | 传输与响应外壳的主版本 |
-| `schema.result.schema_version` | `1.1.0` | 请求、响应、装配清单的数据契约 |
+| `schema.result.schema_version` | `1.2.0` | 请求、响应、装配清单的数据契约 |
 | `project.json` 的 `format` | `MangaPr/1` | 应用层工程容器格式 |
 
 在选定或更换可执行文件后调用 `{"command":"schema"}`。先用最小模型读取 version、ok 和 result/error，避免用新版完整 Schema 拒绝旧版握手。核对协议号，缓存该进程返回的契约、纸型和能力。不要仅凭文件名或 `--version` 决定可用选项。
@@ -36,6 +36,10 @@ function negotiate(reply) {
 | fold_animation、mixed_folding、creep | 折叠播放器、折叠混纸、套帖补偿 |
 | printer_profiles、calibration、manual_duplex | 可选配置、校准、手动双面分文件 |
 | partial_export、resume | 补印和断点续打 |
+| copy_grid | 五种拼版的同纸多本和编号校样 |
+| balanced_signatures、custom_signatures | 均衡分帖和自定义正文分界 |
+
+**兼容 v0.2.0**。旧版未声明上述最后两行的能力。隐藏相应设置并省略新键。打开使用这些字段的新工程时提示升级，禁止静默删掉字段后继续打印。
 
 `windows_printers` 表示当前构建支持 Windows 查询。即使为 true，仍需用户授权，实际驱动也可能不提供某项指标。具体命令和枚举以该实例的 request_schema 为准。
 

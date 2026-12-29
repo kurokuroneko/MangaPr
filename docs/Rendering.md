@@ -23,6 +23,10 @@ const origin = i => [dx + i % cols * w, dy + Math.floor(i / cols) * h]
 
 **校验图**。执行 `plan --pages 8 --detail all` 时，第一张正面两行为 1、3 和 5、7，背面为 4、2 和 8、6。执行 `plan --pages 50 --imposition signature --binding left --sheet 13` 时，正面为 26、25，背面两个空格，输出仍保留这个背面。
 
+## 多份印张
+
+出现 `copy_grid` 时继续用整张 grid 绘制所有 cell，按 copy 分份，份间边界见 cuts_mm。折叠预览显示第 1 份。animation.panels 的下标仍直接指向整张 front、back，按整纸 origin 换算格内偏移。平面预览使用整张 paper_mm 和 guides_mm。播放时使用 fold_sheet_mm 和 fold_guides_mm 代替这两个字段，步骤线与帧已在分开后单份坐标系中。多份对折的各条折线从 guides_mm 中取 kind 为 fold 的线段，不使用单个 fold_mm。
+
 ## 平面与补偿
 
 尺寸单位 mm，每一印刷面左上角为 (0,0)，向右和向下为正。`[W,H]` 是整纸，`[w,h]` 是成品书叶。`box_mm=[l,t,r,b]` 是内容框的两角。SVG 可直接用 `viewBox="0 0 W H"`。Canvas 取 `s=min(viewWidth/W,viewHeight/H)`，居中后乘同一个 s。PDF 使用 72/25.4 点每毫米，底部原点的画布要转换 y 方向。
