@@ -6,6 +6,8 @@ MangaPr is a C++20 command-line tool for duplex cut-and-stack and folded signatu
 
 **开发图形界面或接入自动化**　从[第三方 GUI 接入指南](docs/README.md)开始。参阅[全部命令](docs/API.md)、[响应 Schema](native/response.schema.json)、[预览与动画](docs/Rendering.md)、[工程格式](docs/Projects.md)和[版本变更](CHANGELOG.md)。免安装包内附同一套文档和可运行示例。
 
+[项目职责和开发路线图](ROADMAP.md)
+
 ## Windows x64 免安装版
 
 在 [GitHub Releases](https://github.com/kurokuroneko/MangaPr/releases/latest) 下载文件名以 `-windows-x64.zip` 结尾的压缩包。完整解压，在包含 `mangapr.exe` 的文件夹里打开 PowerShell。保留同目录的 DLL，无需安装 Python 或 MSYS2。

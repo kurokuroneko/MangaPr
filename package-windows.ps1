@@ -16,7 +16,7 @@ if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne $tag) {
     throw "Executable $tag differs from release tag $env:GITHUB_REF_NAME"
 }
 $name = "MangaPr-$tag-windows-x64"
-Copy-Item LICENSE, README.md, CHANGELOG.md, native/schema.json, native/response.schema.json $stage
+Copy-Item LICENSE, README.md, ROADMAP.md, CHANGELOG.md, native/schema.json, native/response.schema.json $stage
 $native = New-Item -ItemType Directory -Path "$stage/native"
 Copy-Item native/schema.json, native/response.schema.json, native/project.schema.json $native
 Copy-Item docs $stage -Recurse
