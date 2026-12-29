@@ -335,6 +335,11 @@ J documentRequest(const J &j) {
         Buffer png(MU(fz_new_buffer_from_pixmap_as_png(ctx, pix.get(), fz_default_color_params)));
         return {{"page", j["page"]}, {"mime", "image/png"}, {"base64", base64(bytes(png.get()))}};
     }
+    if (j["command"] == "calibrate") {
+        J result = calibrate(j.at("calibration"));
+        save(j, result, nullptr);
+        return result;
+    }
     auto result = plan(j, src ? int(src->files.size()) : integer(j, "pages"));
     if (j["command"] != "plan") {
         save(j, result, src.get());

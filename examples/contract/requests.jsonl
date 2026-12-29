@@ -1,0 +1,10 @@
+{"command":"sort","names":["10.png","2.png","1.png"]}
+{"command":"inspect","input":"examples/color-check.pdf","names":true,"geometry":true,"color":true}
+{"command":"reorder","pages":8,"moves":[{"pages":"2,5-6","to":4}]}
+{"command":"plan","pages":8,"detail":"all"}
+{"command":"plan","pages":16,"detail":"all","specials":[{"kind":"spread","source":2,"split":0.5},{"kind":"foldout","source":5,"back":6,"trim_mm":[105,280],"paper":"A4","flip":"long"},{"kind":"foldout","source":9,"trim_mm":[198,148.5],"paper":[297,210],"flip":"short"},{"kind":"insert","source":12,"back":13,"trim_mm":[90,135],"paper":"A5"}]}
+{"command":"plan","pages":16,"detail":"all","binding":"left","imposition":"signature","leaf_mm":[105,148],"stocks":[{"paper":"A5","mode":"mono"},{"paper":"A4","sources":"1","paper_profile":"duplex-inkjet"}],"print_rules":[{"source":1,"mode":"color"}],"subset":{"remaining":true,"completed":{"front":[1,2],"back":[1]}}}
+{"command":"calibrate","calibration":{"paper_mm":[210,297],"flip":"long","feed":"tray","manual":{"paired":2,"inverted":true,"reload":"lr"},"margins_mm":[4,3,4,9],"registration":{"dx_mm":1.2,"dy_mm":-0.8,"angle_deg":0.2,"front_mm":100,"back_mm":99.8}}}
+{"command":"plan","pages":16,"imposition":"signature","print_rules":[{"source":1,"mode":"color"},{"source":16,"mode":"mono"}]}
+{"command":"plan","pages":0}
+{"command":"plan","pages":8,"detail":"summary"}

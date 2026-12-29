@@ -1,0 +1,1080 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "MangaPr/1"
+    },
+    "kind": {
+      "enum": [
+        "pdf",
+        "images",
+        "cbz",
+        "zip",
+        "numbered"
+      ]
+    },
+    "hashes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "project": {
+      "type": "object",
+      "properties": {
+        "spec": {
+          "type": "object",
+          "properties": {
+            "paper": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "paper_profile": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PaperProfile"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Paper type in schema.paper_profiles. Independent of sheet size. Set to start with the type defaults, omit to inherit. Override gsm and thickness_mm independently.",
+              "title": "Paper Profile"
+            },
+            "thickness_mm": {
+              "anyOf": [
+                {
+                  "maximum": 5,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Single-sheet thickness in mm. Overrides the paper type estimate without changing the basis weight.",
+              "title": "Thickness Mm"
+            },
+            "gsm": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Basis weight in g/m². Explicit null means unknown. Does not change caliper.",
+              "title": "Basis Weight"
+            },
+            "rows": {
+              "default": 2,
+              "maximum": 8,
+              "minimum": 1,
+              "title": "Rows",
+              "type": "integer"
+            },
+            "cols": {
+              "default": 2,
+              "maximum": 8,
+              "minimum": 1,
+              "title": "Cols",
+              "type": "integer"
+            },
+            "batch_size": {
+              "default": 0,
+              "description": "Sheets per batch or signature, 0 = whole book",
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Batch Size",
+              "type": "integer"
+            },
+            "flip": {
+              "default": "long",
+              "enum": [
+                "long",
+                "short"
+              ],
+              "title": "Flip",
+              "type": "string"
+            },
+            "binding": {
+              "default": "right",
+              "enum": [
+                "right",
+                "left"
+              ],
+              "title": "Binding",
+              "type": "string"
+            },
+            "margin_mm": {
+              "default": 4,
+              "description": "Inset on all edges of each leaf",
+              "minimum": 0,
+              "title": "Margin Mm",
+              "type": "number"
+            },
+            "gutter_mm": {
+              "default": 0,
+              "description": "Additional binding inset",
+              "minimum": 0,
+              "title": "Gutter Mm",
+              "type": "number"
+            },
+            "printer": {
+              "$ref": "#/$defs/Printer"
+            },
+            "leaf_mm": {
+              "anyOf": [
+                {
+                  "items": {
+                    "maximum": 1200,
+                    "minimum": 20,
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Finished body [width, height] in mm. Defaults to base paper divided by grid. Folded modes shrink proportionally to fit all body paper sizes if omitted.",
+              "title": "Leaf Mm"
+            },
+            "stocks": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/Stock"
+                  },
+                  "maxItems": 100,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Use stocks in list order for fixed-size body leaves. Export as ZIP.",
+              "title": "Stocks"
+            },
+            "imposition": {
+              "default": "cut-stack",
+              "description": "signature: 1x2 duplex. cut-fold: cut two rows and nest (2x2 duplex). quarto: cross-fold (2x2 duplex). mini-zine: 2x4 simplex with a center slit. batch_size groups whole sheets for signature and cut-fold only.",
+              "enum": [
+                "cut-stack",
+                "signature",
+                "cut-fold",
+                "quarto",
+                "mini-zine"
+              ],
+              "title": "Imposition",
+              "type": "string"
+            },
+            "creep": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "off"
+              ],
+              "description": "Default auto for signature and cut-fold, off elsewhere. Move each page toward the spine by one caliper per nested layer, limited to the inner inset."
+            },
+            "signature_padding": {
+              "default": "center",
+              "description": "When two faces are missing, put a blank opening at the center or pad the end. Other padding goes at the end.",
+              "enum": [
+                "center",
+                "end"
+              ],
+              "title": "Signature Padding",
+              "type": "string"
+            }
+          },
+          "required": [
+            "paper",
+            "rows",
+            "cols",
+            "batch_size",
+            "flip",
+            "binding",
+            "margin_mm",
+            "gutter_mm"
+          ],
+          "additionalProperties": false
+        },
+        "edit": {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "selection": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "rules": {
+              "description": "Rules keyed by original source IDs, applied after moves",
+              "items": {
+                "discriminator": {
+                  "mapping": {
+                    "foldout": "#/$defs/Insert",
+                    "insert": "#/$defs/Insert",
+                    "spread": "#/$defs/Spread"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Spread"
+                  },
+                  {
+                    "$ref": "#/$defs/Insert"
+                  }
+                ]
+              },
+              "maxItems": 10000,
+              "title": "Specials",
+              "type": "array"
+            },
+            "alignment": {
+              "default": "pad",
+              "description": "Insert parity blanks or reject misaligned specials",
+              "enum": [
+                "pad",
+                "strict"
+              ],
+              "title": "Alignment",
+              "type": "string"
+            },
+            "dismissed": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "decisions": {
+              "type": "object",
+              "patternProperties": {
+                "^[1-9][0-9]*$": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/PrintRule"
+                    },
+                    {
+                      "const": false
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "order",
+            "selection",
+            "rules",
+            "alignment",
+            "dismissed",
+            "decisions"
+          ]
+        },
+        "completed": {
+          "type": "object",
+          "properties": {
+            "front": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "back": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "required": []
+        },
+        "current": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "paper": {
+          "type": "string"
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "layout": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "spec",
+        "edit",
+        "completed",
+        "current",
+        "paper",
+        "names",
+        "layout"
+      ]
+    }
+  },
+  "required": [
+    "format",
+    "kind",
+    "hashes",
+    "project"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MangaPr/1 project.json",
+  "$defs": {
+    "Insert": {
+      "additionalProperties": false,
+      "description": "Independent duplex leaf. Foldouts fold inward from the fore-edge and/or foot.",
+      "properties": {
+        "paper_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaperProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Paper type in schema.paper_profiles. Independent of sheet size. Set to start with the type defaults, omit to inherit. Override gsm and thickness_mm independently.",
+          "title": "Paper Profile"
+        },
+        "thickness_mm": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Single-sheet thickness in mm. Overrides the paper type estimate without changing the basis weight.",
+          "title": "Thickness Mm"
+        },
+        "kind": {
+          "enum": [
+            "foldout",
+            "insert"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Source",
+          "type": "integer"
+        },
+        "back": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Next source in reading order or blank",
+          "title": "Back"
+        },
+        "trim_mm": {
+          "items": {
+            "maximum": 1200,
+            "minimum": 20,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Trim Mm",
+          "type": "array"
+        },
+        "paper": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 40,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Paper"
+        },
+        "orientation": {
+          "anyOf": [
+            {
+              "enum": [
+                "portrait",
+                "landscape"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Orientation"
+        },
+        "flip": {
+          "anyOf": [
+            {
+              "enum": [
+                "long",
+                "short"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flip"
+        },
+        "clearance_mm": {
+          "default": 2,
+          "description": "Minimum flap clearance in addition to binding gutter",
+          "minimum": 0,
+          "title": "Clearance Mm",
+          "type": "number"
+        },
+        "gsm": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Basis weight in g/m². Explicit null means unknown. Does not change caliper.",
+          "title": "Basis Weight"
+        }
+      },
+      "required": [
+        "kind",
+        "source",
+        "trim_mm"
+      ],
+      "title": "Insert",
+      "type": "object"
+    },
+    "PaperProfile": {
+      "type": "string",
+      "enum": [
+        "copy",
+        "generic",
+        "offset",
+        "lightweight",
+        "recycled",
+        "tinted",
+        "color",
+        "inkjet",
+        "matte-inkjet",
+        "duplex-inkjet",
+        "matte",
+        "glossy",
+        "satin",
+        "laser-coated",
+        "card",
+        "kraft"
+      ]
+    },
+    "PrintRule": {
+      "additionalProperties": false,
+      "description": "Confirmed driver mode with optional separate paper. Folded modes apply it to every physical sheet containing this source.",
+      "properties": {
+        "paper_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaperProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Paper type in schema.paper_profiles. Independent of sheet size. Set to start with the type defaults, omit to inherit. Override gsm and thickness_mm independently.",
+          "title": "Paper Profile"
+        },
+        "thickness_mm": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Single-sheet thickness in mm. Overrides the paper type estimate without changing the basis weight.",
+          "title": "Thickness Mm"
+        },
+        "source": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Source",
+          "type": "integer"
+        },
+        "mode": {
+          "enum": [
+            "color",
+            "mono"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "paper": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 40,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Separate supply for this source. Omit to use existing paper inventory.",
+          "title": "Paper"
+        },
+        "media": {
+          "default": "",
+          "maxLength": 64,
+          "pattern": "^[^\\r\\n]*$",
+          "title": "Media",
+          "type": "string"
+        },
+        "gsm": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Basis weight in g/m². Explicit null means unknown. Does not change caliper.",
+          "title": "Basis Weight"
+        }
+      },
+      "required": [
+        "source",
+        "mode"
+      ],
+      "title": "PrintRule",
+      "type": "object"
+    },
+    "Printer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional printer capabilities. Omit unknown fields. Physical sheet dimensions may rotate. Duplex allowlists apply only to automatic duplex. Results are advisory and never alter the layout. papers and profiles are general driver lists. Unlisted items need confirmation, not rejection.",
+      "properties": {
+        "technology": {
+          "type": "string",
+          "enum": [
+            "inkjet",
+            "laser",
+            "led"
+          ]
+        },
+        "color": {
+          "type": "boolean"
+        },
+        "max_paper": {
+          "$ref": "#/$defs/PrinterSize"
+        },
+        "plain_min_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "plain_max_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "special_max_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_thickness_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duplex": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "manual"
+          ]
+        },
+        "duplex_papers": {
+          "$ref": "#/$defs/PrinterPapers"
+        },
+        "duplex_profiles": {
+          "$ref": "#/$defs/PrinterProfiles"
+        },
+        "duplex_min_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duplex_max_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "rear_feed": {
+          "type": "boolean"
+        },
+        "borderless": {
+          "type": "boolean"
+        },
+        "papers": {
+          "$ref": "#/$defs/PrinterPapers"
+        },
+        "profiles": {
+          "$ref": "#/$defs/PrinterProfiles"
+        },
+        "feed": {
+          "type": "string",
+          "enum": [
+            "tray",
+            "rear",
+            "other"
+          ]
+        },
+        "calibrations": {
+          "$ref": "#/$defs/Calibrations"
+        }
+      }
+    },
+    "Spread": {
+      "additionalProperties": false,
+      "description": "Split one original across two facing body pages, after reordering.",
+      "properties": {
+        "kind": {
+          "const": "spread",
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Source",
+          "type": "integer"
+        },
+        "split": {
+          "default": 0.5,
+          "description": "Fraction from displayed left",
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Split",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "source"
+      ],
+      "title": "Spread",
+      "type": "object"
+    },
+    "Stock": {
+      "additionalProperties": false,
+      "description": "Ordered paper supply. Reserved sources select their duplex leaves in cut-stack and whole physical sheets in folded modes.",
+      "properties": {
+        "paper_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaperProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Paper type in schema.paper_profiles. Independent of sheet size. Set to start with the type defaults, omit to inherit. Override gsm and thickness_mm independently.",
+          "title": "Paper Profile"
+        },
+        "thickness_mm": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Single-sheet thickness in mm. Overrides the paper type estimate without changing the basis weight.",
+          "title": "Thickness Mm"
+        },
+        "paper": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 40,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          ],
+          "title": "Paper"
+        },
+        "sheets": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Available sheets, omitted for unlimited",
+          "title": "Sheets"
+        },
+        "orientation": {
+          "anyOf": [
+            {
+              "enum": [
+                "portrait",
+                "landscape"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Orientation"
+        },
+        "flip": {
+          "anyOf": [
+            {
+              "enum": [
+                "long",
+                "short"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flip"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 64,
+          "pattern": "^[^\\r\\n]*$",
+          "title": "Label",
+          "type": "string"
+        },
+        "mode": {
+          "default": "default",
+          "description": "Printer instruction only, original colors preserved",
+          "enum": [
+            "default",
+            "color",
+            "mono"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "maxLength": 60000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Original body IDs, e.g. 2,5-7. Applies to the whole leaf.",
+          "title": "Sources"
+        },
+        "gsm": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Basis weight in g/m². Explicit null means unknown. Does not change caliper.",
+          "title": "Basis Weight"
+        }
+      },
+      "required": [
+        "paper"
+      ],
+      "title": "Stock",
+      "type": "object"
+    },
+    "Calibrations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/Calibration"
+      }
+    },
+    "PrinterPapers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/PrinterSize"
+      }
+    },
+    "PrinterProfiles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/PaperProfile"
+      }
+    },
+    "PrinterSize": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "A4",
+            "A3",
+            "A5",
+            "A6",
+            "ISO B4",
+            "ISO B5",
+            "JIS B4",
+            "JIS B5",
+            "Letter",
+            "Legal",
+            "Tabloid",
+            "A2",
+            "A3+",
+            "SRA3",
+            "Photo L",
+            "Photo 4×6"
+          ]
+        },
+        {
+          "items": {
+            "maximum": 1200,
+            "minimum": 40,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      ]
+    },
+    "Calibration": {
+      "type": "object",
+      "properties": {
+        "paper_mm": {
+          "items": {
+            "maximum": 1200,
+            "minimum": 40,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "flip": {
+          "type": "string",
+          "enum": [
+            "long",
+            "short"
+          ]
+        },
+        "feed": {
+          "type": "string",
+          "enum": [
+            "tray",
+            "rear",
+            "other"
+          ]
+        },
+        "manual": {
+          "type": "object",
+          "properties": {
+            "reload": {
+              "type": "string",
+              "enum": [
+                "lr",
+                "tb",
+                "rotate",
+                "keep"
+              ]
+            },
+            "paired": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "inverted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "reload",
+            "paired",
+            "inverted"
+          ],
+          "additionalProperties": false
+        },
+        "margins_mm": {
+          "$ref": "#/$defs/MarginsMm"
+        },
+        "registration": {
+          "type": "object",
+          "properties": {
+            "dx_mm": {
+              "type": "number",
+              "minimum": -25,
+              "maximum": 25
+            },
+            "dy_mm": {
+              "type": "number",
+              "minimum": -25,
+              "maximum": 25
+            },
+            "angle_deg": {
+              "type": "number",
+              "minimum": -5,
+              "maximum": 5
+            },
+            "front_mm": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "back_mm": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "paper_mm",
+        "flip",
+        "feed"
+      ],
+      "additionalProperties": false,
+      "description": "Oriented sheet and flip, per feed path. Manual test: B1 lands on F1 or F2, inverted after turning on the selected edge. Margins L,T,R,B. Registration measured facing upright back: right/down/clockwise positive. front_mm and back_mm are measured reference lengths."
+    },
+    "MarginsMm": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 300
+      }
+    }
+  }
+}

@@ -16,9 +16,21 @@ if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne $tag) {
     throw "Executable $tag differs from release tag $env:GITHUB_REF_NAME"
 }
 $name = "MangaPr-$tag-windows-x64"
-Copy-Item LICENSE, README.md, native/schema.json $stage
+Copy-Item LICENSE, README.md, CHANGELOG.md, native/schema.json, native/response.schema.json $stage
+$native = New-Item -ItemType Directory -Path "$stage/native"
+Copy-Item native/schema.json, native/response.schema.json, native/project.schema.json $native
+Copy-Item docs $stage -Recurse
+# Extract the standalone request root without changing JSON types or $ref bases.
+$schemaDoc = [System.Text.Json.JsonDocument]::Parse([string](Get-Content native/schema.json -Raw))
+try {
+    [IO.File]::WriteAllText("$stage/request.schema.json",
+        $schemaDoc.RootElement.GetProperty('request_schema').GetRawText())
+} finally { $schemaDoc.Dispose() }
 $newExamples = New-Item -ItemType Directory -Path "$stage/examples"
-Copy-Item examples/color-check.pdf, examples/plan.json, examples/print-rules.json, examples/specials.json, examples/stocks.json $newExamples
+Copy-Item examples/color-check.pdf, examples/plan.json, examples/print-rules.json, examples/specials.json, examples/stocks.json, examples/printer.json, examples/calibration.json $newExamples
+Copy-Item examples/contract $newExamples -Recurse
+$clients = New-Item -ItemType Directory -Path "$newExamples/clients"
+Copy-Item examples/clients/*.cs, examples/clients/*.csproj, examples/clients/*.cpp, examples/clients/*.rs, examples/clients/*.mts $clients
 
 # Resolve split packages using the installed pacman manifests, including header-only JSON.
 $required = @{'clang64/include/nlohmann/json.hpp' = $true}

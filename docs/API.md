@@ -1,0 +1,119 @@
+# JSON 接口参考
+
+[开发指南](README.md) · [预览](Rendering.md) · [工程与打印进度](Projects.md) · [兼容策略](Versioning.md)
+
+## 启动与通信
+
+直接以参数数组启动可信的 CLI 绝对路径，指定工作目录。DLL 留在 exe 旁。所有相对路径均以进程工作目录为准，包括从文件读取的请求。优先使用绝对路径，Windows 路径交给 JSON 序列化器转义。输入和输出统一 UTF-8，写入时不带 BOM，十进制小数点为 `.`，布尔量使用 JSON 布尔类型。
+
+| 入口 | 输入 | 输出 |
+|---|---|---|
+| `mangapr run job.json` | 文件中一个请求对象 | 一行 JSON，进程退出 |
+| `mangapr run -` | stdin 一个对象，写完关闭输入 | 同上 |
+| `mangapr stdio` | 每行一个紧凑对象，LF 结束并 flush，空行也会被解析 | 串行，每请求一行，输入 EOF 后正常退出 |
+| `mangapr schema`、`mangapr plan ...` 等 | 命令行，开关用连字符，复杂选项可读文件 | 与相应 JSON 请求同一响应格式 |
+| `--help`、`--version` | 无 | 纯文本 |
+
+长驻进程没有请求 ID、主动通知、进度事件、取消指令或隐式任务状态。用一个写队列，每次等待一条完整响应，同时持续排空 stderr。允许读端跨多个缓冲区拼接大行，尤其是 Schema、动画和 Base64。不要用固定 64 KiB 的行缓冲。耗时检测与交互预览可用独立进程。在后台线程读写，按操作设超时。取消后可忽略迟到结果，强制终止时丢弃该进程的未完成队列，重启并重新握手。导出可在独立目录生成，成功后再移到目标路径。超时或中断后核对文件再决定是否重试。
+
+### 成功与失败
+
+```jsonl
+{"command":"sort","ok":true,"result":{"order":[3,2,1]},"version":1}
+{"error":{"code":"invalid_request","message":"folded sheet 1: conflicting print rules for sources 1, 16"},"ok":false,"version":1}
+{"error":{"code":"invalid_request","fields":[{"loc":[],"msg":"invalid pages","type":"value_error"}],"message":"request does not match schema"},"ok":false,"version":1}
+```
+
+先检查协议号 `version` 和布尔值 `ok`。成功从 `result` 取值，0.2.0 起有 `command`。失败没有命令回显，按请求队列关联。`error.fields` 可省略，`loc:[]` 代表整条请求。错误文本供显示，不要按英文字符串拆分字段。单次调用先读取 stdout 的错误对象，再检查退出状态。
+
+| 单次退出码 | 常见 code | 界面处理 |
+|---|---|---|
+| 0 | 成功 | 长驻进程正常退出也返回 0，逐条仍要看 ok |
+| 2 | invalid_arguments、invalid_request | 核对参数、权限开关、页序、纸张容量和同纸规则 |
+| 3 | file_error、output_exists、printer_not_found、printer_unavailable、unsupported_platform | 检查路径、权限、目标冲突和系统环境 |
+| 4 | processing_error | 显示处理失败原因，保留设置和原稿 |
+
+异常退出、提前 EOF、无效 UTF-8 或非 JSON 输出属于通信失败。保留诊断信息，不能据此确认打印成功。
+
+## 1 · schema
+
+```jsonl
+{"command":"schema"}
+```
+
+读取 `cli_version`、`protocol_version`、`schema_version`、`features`、`windows_printers`。`papers_mm` 是预设尺寸表，`paper_profiles` 是通用纸种表，默认纸种由 `default_paper_profile` 指定。`examples` 含多种请求，不要自动执行其中的写文件或设备操作。
+
+`request_schema` 验证请求对象，`response_schema` 验证含 version 的整个响应。各自作为独立 Draft 2020-12 根文档加载，保留各自的 `$defs`。不要把整个 schema 命令响应当验证器。请求按 `command` 选择分支，`discriminator` 只供辅助。忽略不认识的响应属性。请求仅发送该命令支持的字段，避免验证器自动填默认值。页号关联、物理尺寸、文件访问等约束由 CLI 最终检查。
+
+## 2–4 · 导入与缩略图
+
+```jsonl
+{"command":"sort","names":["10.png","2.png","1.png"]}
+{"command":"inspect","input":"examples/color-check.pdf","names":true,"geometry":true,"color":true}
+{"command":"thumbnail","input":"examples/color-check.pdf","page":2,"max_edge":384}
+```
+
+- `sort` 给出按自然顺序读取原数组的 **1 起始** 下标，例中为 `[3,2,1]`。只排序名字，不打开文件。`input` 接受单个 PDF、CBZ、ZIP、图片目录或 JPEG、PNG、WebP。每卷最多 10000 页。导入压缩包使用 CLI 返回的顺序。
+- `inspect` 最小结果为 `pages`。可选 `names` 返回按原稿顺序的字符串数组。PDF 用数字字符串。勾选检测时读取 `geometry.unit`、`median`、`sizes[source-1]` 和 `candidates[]`。候选含 `source,size,flags,suggestion`。`spread` 可建议拆对开，`wide/tall/both` 提示检查宽、高或两个方向，`review` 留给人工。图片像素不能直接当毫米使用。
+- `color.candidates` 是原稿号数组。`color.pages[]` 含 `source,pixels,color_pixels,ratio`，比例 0–1。按响应的 `max_edge,min_chroma,min_ratio` 解释采样和阈值。样书原稿 2、5 命中，2 同时为尺寸候选。两类确认独立。只有用户接受后才生成 `specials` 或 `print_rules`。
+- `thumbnail.page` 用原稿号，`max_edge` 默认 960，范围 64–2048。解码 `result.base64` 为 PNG，显示时沿用图像方向。缓存键至少含原稿版本、原稿号和边长。直接拼接 `data:image/png;base64,` 可以在 WebView 使用。
+
+## 5 · reorder
+
+```jsonl
+{"command":"reorder","pages":8,"moves":[{"pages":"2,5-6","to":4}]}
+{"command":"reorder","order":[1,3,4,2,5,6,7,8],"moves":[{"pages":"4","to":2}]}
+```
+
+以 `pages` 初始化自然顺序或提交当前 `order` 全排列。`moves` 中每条按当时的 **位置** 选择，移除选中项、保持它们的相对次序，使第一项最终位于 `to`。多次移动依次执行。第一例返回 `order:[1,3,4,2,5,6,7,8]` 和新选区 `selection:[4,5,6]`。界面保存新排列并清空动作列表。特殊规则始终跟随原稿号。
+
+## 6 · plan
+
+```jsonl
+{"command":"plan","pages":50,"imposition":"signature","binding":"left","sheet":13,"animation":true}
+{"command":"plan","input":"examples/color-check.pdf","specials":[{"kind":"spread","source":2,"split":0.5}],"alignment":"pad","detail":"all"}
+{"command":"plan","pages":16,"imposition":"signature","leaf_mm":[105,148],"stocks":[{"paper":"A5","mode":"mono"},{"paper":"A4","sources":"1","paper_profile":"duplex-inkjet"}],"print_rules":[{"source":1,"mode":"color"}],"detail":"all","subset":{"sheets":"1,3","side":"back"}}
+```
+
+`input` 与编号样书 `pages` 二选一。`order`、`moves`、`specials` 依次作用。`detail:"summary"` 省略 batches，`first` 为默认，使用 `sheet` 定位全卷正文纸号，`all` 取全部。`sheet` 不与 `subset` 同用。折叠模式需要逐帧播放时加 `animation:true`。图层、单位、文件索引和空白处理见[渲染规范](Rendering.md)。
+
+| imposition | 省略时的网格、方向、翻边 | batch_size 含义 |
+|---|---|---|
+| cut-stack 默认 | 2×2，A4 纵向，long | 每批最多几张，0 为整卷 |
+| signature | 1×2，横向，short | 每帖张数，0 为整本一帖 |
+| cut-fold | 2×2，纵向，long | 每帖原纸张数，每张分两条 |
+| quarto | 2×2，纵向，long | 0 或 1，每张一帖 |
+| mini-zine | 2×4，横向，单面 | 0 或 1，每张一册 |
+
+通用设置有 `paper` 预设或毫米宽高、`orientation`、`rows,cols`、`flip` 长短边、`binding` 左右装订（默认 right）、`margin_mm` 每格安全边（4）、`gutter_mm` 书脊额外留白（0）以及 `leaf_mm` 成品宽高。折叠网格固定，切换模式时清除旧的网格、方向和翻边让 CLI 选默认。对折用 `signature_padding:center|end`。两类套帖支持 `creep:auto|off`，默认自动。界面按结果显示 `paper_layers` 和 `estimated_stack_mm`。
+
+**原稿规则** 见[特殊页样本](../examples/specials.json)。`spread.split` 从图像左侧量起，严格处于 0 和 1 之间。跨页从偶数面起，`alignment:pad` 允许自动对位空白，`strict` 拒绝错位。`insert`、`foldout` 使用独立纸张，填写展开 `trim_mm`，可选纸型、方向、翻边、折翼避让 `clearance_mm`。`back` 必须紧随正稿，省略留空。原稿不能重复占用。调序后重新验证相邻关系。
+
+**用纸与彩印** 见[库存](../examples/stocks.json)和[印刷规则](../examples/print-rules.json)。`stocks` 按序消耗，`sheets` 省略表示不限，`sources` 为指定原稿预留。统一成品尺寸建议显式给出。`paper_profile` 载入参考值，`gsm` 和 `thickness_mm` 单独覆盖，未知克重传 null。子项省略纸种沿用上级。`print_rules` 以 `source` 指定 `mode:color|mono`，可指定 `paper` 与介质说明 `media`。PDF 保留颜色，实际黑白依赖打印设置。裁叠时正背共用纸叶，折叠时整张原纸共用纸和模式。冲突应让用户修改，用无冲突的计划定位同张原稿。
+
+## 7–8 · printers 与 calibrate
+
+```jsonl
+{"command":"printers","allow_printer_access":true}
+{"command":"printers","allow_printer_access":true,"device":"用户选中的已安装队列名","paper":[210,297]}
+{"command":"calibrate","calibration":{"paper_mm":[210,297],"flip":"long","feed":"tray"},"test":"area","output":"area.pdf"}
+{"command":"calibrate","calibration":{"paper_mm":[210,297],"flip":"long","feed":"tray","manual":{"reload":"lr","paired":2,"inverted":true}}}
+```
+
+仅在 Windows 用户明确授权该操作后发送前两类请求。列举 `devices`，选择真实队列名，读取 `printer`、`media_names` 和可用时的 `paper_mm,margins_mm`。查询可能访问打印服务器。缺失字段保持未知，合并前保留手填值和校准记录。禁止从工程或书稿继承授权。
+
+按[校准向导](../README.md#打印机校准)分别打印 feed 4 页、area 1 页、register 2 页、verify 2 页。每步传完整的已知测量值，省略 `output` 时只计算。将返回的 `entry` 按有方向的纸张宽高、进纸路径和翻边替换到 `printer.calibrations`，保存配置。传 `printer` 给 plan、proof、export，未配置时整个省略。按 `compatibility.items[].issues` 展示已知风险，状态 error 仍可成功生成文件。详细[配置字段和诊断语义](../README.md#打印机兼容性检查)。
+
+## 9–10 · proof 与 export
+
+```jsonl
+{"command":"proof","imposition":"signature","binding":"left","output":"proof.pdf"}
+{"command":"export","input":"examples/color-check.pdf","cut_marks":true,"output":"book.pdf"}
+{"command":"export","pages":48,"subset":{"completed":{"front":[1,2,3],"back":[1,2]},"remaining":true},"output":"resume.zip"}
+```
+
+`proof` 自动生成编号校样和标记。裁叠与对折使用两张纸，其余折叠模式用一张。混纸校样按每种实际用纸单独调用，传实际尺寸、网格、成品尺寸、翻边、装订、纸厚、留白和校准，按 Proof 分支选择字段。默认使用 PDF，手动双面分文件使用 ZIP。正式书帖的补偿量请以实际 plan 为准。
+
+`export` 复用 plan 请求，删掉 `detail,sheet,animation`，替换 command，添加 `output`，可选 `cut_marks` 和 `overwrite`。先确认原稿摘要和设置未变化。整卷按 `requires_bundle`，局部按 `subset.requires_bundle` 判断，真时必须用 ZIP，其余情况也允许 ZIP。输出默认拒绝覆盖，用户确认后才传 `overwrite:true`。两条命令成功时返回计划摘要及 `output`，不含 batches。
+
+ZIP 中有打印 PDF、人工装配说明 `assembly.txt` 和完整 `assembly.json`。后者直接是计划对象，没有 version、ok、command 外壳，使用响应 Schema 根下的 `#/$defs/Assembly` 校验，需保留整套 `$defs`。按其中的文件分组与纸号关联，避免从文件名猜顺序。单张补印和手动双面见[分面进度](Projects.md)。CLI 不向系统打印队列提交任务。

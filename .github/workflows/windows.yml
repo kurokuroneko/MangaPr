@@ -49,6 +49,37 @@ jobs:
         env:
           MSYS_ROOT: ${{ steps.build.outputs.msysroot }}
         run: ./package-windows.ps1 -MsysRoot $env:MSYS_ROOT
+      - name: Verify public schemas and clients using only the ZIP
+        shell: pwsh
+        env:
+          MSYS_ROOT: ${{ steps.build.outputs.msysroot }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --quiet --disable-pip-version-check jsonschema==4.25.1
+          if ($LASTEXITCODE) { throw 'Could not install test dependency' }
+          $archive = Get-Item dist/*.zip
+          $check = Join-Path $env:RUNNER_TEMP 'client-check'
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $check
+          $root = Join-Path $check $archive.BaseName
+          python tests/contract.py $root
+          if ($LASTEXITCODE) { throw 'Contract validation failed' }
+          Set-Location $root
+          rustc --edition 2021 examples/clients/client.rs -o rust-client.exe
+          if ($LASTEXITCODE) { throw 'Rust client build failed' }
+          ./rust-client.exe ./mangapr.exe
+          if ($LASTEXITCODE) { throw 'Rust client failed' }
+          dotnet run --project examples/clients/Client.csproj -- ./mangapr.exe
+          if ($LASTEXITCODE) { throw 'C# client failed' }
+          node --experimental-strip-types examples/clients/preview.mts ./mangapr.exe
+          if ($LASTEXITCODE) { throw 'TypeScript preview failed' }
+          [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path examples/contract/folded.mangapr).Path, $root)
+          node --experimental-strip-types examples/clients/preview.mts ./mangapr.exe --layout
+          if ($LASTEXITCODE) { throw 'Project fingerprint mismatch' }
+          $env:PATH = "$env:MSYS_ROOT/clang64/bin;$env:PATH"
+          & "$env:MSYS_ROOT/clang64/bin/clang++.exe" -std=c++20 -municode examples/clients/client.cpp -o cpp-client.exe
+          if ($LASTEXITCODE) { throw 'C++ client build failed' }
+          ./cpp-client.exe ./mangapr.exe
+          if ($LASTEXITCODE) { throw 'C++ client failed' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref_type == 'tag' && github.event_name == 'push'
         with:
@@ -79,6 +110,9 @@ jobs:
           printf '%s\n' \
             "下载 **$zip** 并完整解压。在解压后的目录打开 PowerShell，运行 \` .\\mangapr.exe --version \`。" \
             '无需安装 Python 或 MSYS2。请保留同目录的 DLL。' \
+            '' \
+            "[GUI 开发指南](https://github.com/$GITHUB_REPOSITORY/blob/$tag/docs/README.md) · [接口参考](https://github.com/$GITHUB_REPOSITORY/blob/$tag/docs/API.md) · [版本变更](https://github.com/$GITHUB_REPOSITORY/blob/$tag/CHANGELOG.md)" \
+            '压缩包内含请求、响应与工程 Schema，跨语言示例和可回放的 JSON Lines 样本。' \
             '' \
             "[使用示例与构建说明](https://github.com/$GITHUB_REPOSITORY/blob/$tag/README.md) · [源码](https://github.com/$GITHUB_REPOSITORY/tree/$tag) · AGPLv3" \
             '第三方依赖的版本及对应源码见包内 THIRD-PARTY.txt，许可证见 licenses 目录。' > notes.md

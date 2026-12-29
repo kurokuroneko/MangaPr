@@ -1,0 +1,2955 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MangaPr CLI v1 response",
+  "description": "One JSON value per command. Select the success branch by command; failures are shared. Ignore unrecognized response properties. See docs/API.md.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Failure"
+    },
+    {
+      "$ref": "#/$defs/ExportResponse"
+    },
+    {
+      "$ref": "#/$defs/InspectResponse"
+    },
+    {
+      "$ref": "#/$defs/PlanResponse"
+    },
+    {
+      "$ref": "#/$defs/ProofResponse"
+    },
+    {
+      "$ref": "#/$defs/ReorderResponse"
+    },
+    {
+      "$ref": "#/$defs/SchemaResponse"
+    },
+    {
+      "$ref": "#/$defs/SortResponse"
+    },
+    {
+      "$ref": "#/$defs/ThumbnailResponse"
+    },
+    {
+      "$ref": "#/$defs/PrintersResponse"
+    },
+    {
+      "$ref": "#/$defs/CalibrateResponse"
+    }
+  ],
+  "$defs": {
+    "Printer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional printer capabilities. Omit unknown fields. Physical sheet dimensions may rotate. Duplex allowlists apply only to automatic duplex. Results are advisory and never alter the layout. papers and profiles are general driver lists. Unlisted items need confirmation, not rejection.",
+      "properties": {
+        "technology": {
+          "type": "string",
+          "enum": [
+            "inkjet",
+            "laser",
+            "led"
+          ]
+        },
+        "color": {
+          "type": "boolean"
+        },
+        "max_paper": {
+          "$ref": "#/$defs/PrinterSize"
+        },
+        "plain_min_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "plain_max_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "special_max_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_thickness_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duplex": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "manual"
+          ]
+        },
+        "duplex_papers": {
+          "$ref": "#/$defs/PrinterPapers"
+        },
+        "duplex_profiles": {
+          "$ref": "#/$defs/PrinterProfiles"
+        },
+        "duplex_min_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duplex_max_gsm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "rear_feed": {
+          "type": "boolean"
+        },
+        "borderless": {
+          "type": "boolean"
+        },
+        "papers": {
+          "$ref": "#/$defs/PrinterPapers"
+        },
+        "profiles": {
+          "$ref": "#/$defs/PrinterProfiles"
+        },
+        "feed": {
+          "type": "string",
+          "enum": [
+            "tray",
+            "rear",
+            "other"
+          ]
+        },
+        "calibrations": {
+          "$ref": "#/$defs/Calibrations"
+        }
+      }
+    },
+    "PrinterSize": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "A4",
+            "A3",
+            "A5",
+            "A6",
+            "ISO B4",
+            "ISO B5",
+            "JIS B4",
+            "JIS B5",
+            "Letter",
+            "Legal",
+            "Tabloid",
+            "A2",
+            "A3+",
+            "SRA3",
+            "Photo L",
+            "Photo 4×6"
+          ]
+        },
+        {
+          "items": {
+            "maximum": 1200,
+            "minimum": 40,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      ]
+    },
+    "PrinterPapers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/PrinterSize"
+      }
+    },
+    "PrinterProfiles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/PaperProfile"
+      }
+    },
+    "PaperProfile": {
+      "type": "string",
+      "enum": [
+        "copy",
+        "generic",
+        "offset",
+        "lightweight",
+        "recycled",
+        "tinted",
+        "color",
+        "inkjet",
+        "matte-inkjet",
+        "duplex-inkjet",
+        "matte",
+        "glossy",
+        "satin",
+        "laser-coated",
+        "card",
+        "kraft"
+      ]
+    },
+    "Calibration": {
+      "type": "object",
+      "properties": {
+        "paper_mm": {
+          "items": {
+            "maximum": 1200,
+            "minimum": 40,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "flip": {
+          "type": "string",
+          "enum": [
+            "long",
+            "short"
+          ]
+        },
+        "feed": {
+          "type": "string",
+          "enum": [
+            "tray",
+            "rear",
+            "other"
+          ]
+        },
+        "manual": {
+          "type": "object",
+          "properties": {
+            "reload": {
+              "type": "string",
+              "enum": [
+                "lr",
+                "tb",
+                "rotate",
+                "keep"
+              ]
+            },
+            "paired": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "inverted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "reload",
+            "paired",
+            "inverted"
+          ],
+          "additionalProperties": false
+        },
+        "margins_mm": {
+          "$ref": "#/$defs/MarginsMm"
+        },
+        "registration": {
+          "type": "object",
+          "properties": {
+            "dx_mm": {
+              "type": "number",
+              "minimum": -25,
+              "maximum": 25
+            },
+            "dy_mm": {
+              "type": "number",
+              "minimum": -25,
+              "maximum": 25
+            },
+            "angle_deg": {
+              "type": "number",
+              "minimum": -5,
+              "maximum": 5
+            },
+            "front_mm": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "back_mm": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "paper_mm",
+        "flip",
+        "feed"
+      ],
+      "additionalProperties": false,
+      "description": "Oriented sheet and flip, per feed path. Manual test: B1 lands on F1 or F2, inverted after turning on the selected edge. Margins L,T,R,B. Registration measured facing upright back: right/down/clockwise positive. front_mm and back_mm are measured reference lengths."
+    },
+    "Calibrations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/Calibration"
+      }
+    },
+    "MarginsMm": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 300
+      }
+    },
+    "PrintRule": {
+      "additionalProperties": false,
+      "description": "Confirmed driver mode with optional separate paper. Folded modes apply it to every physical sheet containing this source.",
+      "properties": {
+        "paper_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaperProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Paper type in schema.paper_profiles. Independent of sheet size. Set to start with the type defaults, omit to inherit. Override gsm and thickness_mm independently.",
+          "title": "Paper Profile"
+        },
+        "thickness_mm": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Single-sheet thickness in mm. Overrides the paper type estimate without changing the basis weight.",
+          "title": "Thickness Mm"
+        },
+        "source": {
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Source",
+          "type": "integer"
+        },
+        "mode": {
+          "enum": [
+            "color",
+            "mono"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "paper": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "maximum": 1200,
+                "minimum": 40,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Separate supply for this source. Omit to use existing paper inventory.",
+          "title": "Paper"
+        },
+        "media": {
+          "default": "",
+          "maxLength": 64,
+          "pattern": "^[^\\r\\n]*$",
+          "title": "Media",
+          "type": "string"
+        },
+        "gsm": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Basis weight in g/m². Explicit null means unknown. Does not change caliper.",
+          "title": "Basis Weight"
+        }
+      },
+      "required": [
+        "source",
+        "mode"
+      ],
+      "title": "PrintRule",
+      "type": "object"
+    },
+    "Profile": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "gsm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thickness_mm": {
+          "type": "number"
+        },
+        "technology": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "group",
+        "gsm",
+        "thickness_mm"
+      ]
+    },
+    "SchemaResult": {
+      "type": "object",
+      "properties": {
+        "cli_version": {
+          "type": "string"
+        },
+        "protocol_version": {
+          "const": 1
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "windows_printers": {
+          "type": "boolean"
+        },
+        "request_schema": {
+          "type": "object"
+        },
+        "response_schema": {
+          "type": "object"
+        },
+        "papers_mm": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "paper_profiles": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Profile"
+          }
+        },
+        "default_paper_profile": {
+          "type": "string"
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "cli_version",
+        "protocol_version",
+        "schema_version",
+        "features",
+        "windows_printers",
+        "request_schema",
+        "response_schema",
+        "papers_mm",
+        "paper_profiles",
+        "default_paper_profile",
+        "examples"
+      ]
+    },
+    "SortResult": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "required": [
+        "order"
+      ]
+    },
+    "ReorderResult": {
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "required": [
+        "order",
+        "selection"
+      ]
+    },
+    "GeometryCandidate": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "size": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "suggestion": {
+          "enum": [
+            "spread",
+            "tall",
+            "wide",
+            "both",
+            "review"
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "size",
+        "flags",
+        "suggestion"
+      ]
+    },
+    "Geometry": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "enum": [
+            "mm",
+            "px"
+          ]
+        },
+        "median": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "sizes": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeometryCandidate"
+          }
+        }
+      },
+      "required": [
+        "unit",
+        "median",
+        "sizes",
+        "candidates"
+      ]
+    },
+    "ColorSample": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pixels": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "color_pixels": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ratio": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "source",
+        "pixels",
+        "color_pixels",
+        "ratio"
+      ]
+    },
+    "ColorReport": {
+      "type": "object",
+      "properties": {
+        "max_edge": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_chroma": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_ratio": {
+          "type": "number"
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ColorSample"
+          }
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "required": [
+        "max_edge",
+        "min_chroma",
+        "min_ratio",
+        "pages",
+        "candidates"
+      ]
+    },
+    "InspectResult": {
+      "type": "object",
+      "properties": {
+        "pages": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "geometry": {
+          "$ref": "#/$defs/Geometry"
+        },
+        "color": {
+          "$ref": "#/$defs/ColorReport"
+        }
+      },
+      "required": [
+        "pages"
+      ]
+    },
+    "ThumbnailResult": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mime": {
+          "const": "image/png"
+        },
+        "base64": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "contentMediaType": "image/png"
+        }
+      },
+      "required": [
+        "page",
+        "mime",
+        "base64"
+      ]
+    },
+    "PrintersResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "devices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "devices"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "printer": {
+              "$ref": "#/$defs/Printer"
+            },
+            "media_names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "margins_mm": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "paper_mm": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "printer",
+            "media_names"
+          ]
+        }
+      ]
+    },
+    "ManualPass": {
+      "type": "object",
+      "properties": {
+        "reverse": {
+          "type": "boolean"
+        },
+        "rotate": {
+          "type": "boolean"
+        },
+        "reload": {
+          "enum": [
+            "lr",
+            "tb",
+            "rotate",
+            "keep"
+          ]
+        },
+        "instruction": {
+          "type": "string"
+        },
+        "front_file": {
+          "type": "string"
+        },
+        "back_file": {
+          "type": "string"
+        },
+        "guide_file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reverse",
+        "rotate",
+        "reload",
+        "instruction"
+      ]
+    },
+    "CalibrationResult": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/Calibration"
+        },
+        "key": {
+          "type": "string"
+        },
+        "reference_mm": {
+          "type": "number"
+        },
+        "turn": {
+          "type": "string"
+        },
+        "manual": {
+          "$ref": "#/$defs/ManualPass"
+        },
+        "printable_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, right, bottom in mm from the upper-left of this face."
+        },
+        "area_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "printable_percent": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "front_matrix": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 6,
+          "maxItems": 6,
+          "description": "Affine [a,b,c,d,e,f] maps (x,y) to (ax+cy+e,bx+dy+f) in mm."
+        },
+        "back_matrix": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 6,
+          "maxItems": 6,
+          "description": "Affine [a,b,c,d,e,f] maps (x,y) to (ax+cy+e,bx+dy+f) in mm."
+        },
+        "back_aligned": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 6,
+          "maxItems": 6,
+          "description": "Affine [a,b,c,d,e,f] maps (x,y) to (ax+cy+e,bx+dy+f) in mm."
+        },
+        "scale_percent": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "correction_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "angle_deg": {
+          "type": "number"
+        },
+        "errors_mm": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "residual_mm": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "edge_risk": {
+          "type": "boolean"
+        },
+        "mark_risk": {
+          "type": "boolean"
+        },
+        "output": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry",
+        "key",
+        "reference_mm",
+        "turn",
+        "front_matrix",
+        "back_matrix",
+        "back_aligned",
+        "scale_percent",
+        "correction_mm",
+        "angle_deg",
+        "errors_mm",
+        "residual_mm"
+      ]
+    },
+    "Issue": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "warning",
+            "error"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "severity"
+      ]
+    },
+    "PrinterCheck": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "body",
+            "insert",
+            "foldout"
+          ]
+        },
+        "paper_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "paper_profile": {
+          "type": "string"
+        },
+        "sides": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Issue"
+          }
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "warning",
+            "error"
+          ]
+        },
+        "source": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stock_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hint": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "kind",
+        "paper_mm",
+        "paper_profile",
+        "sides",
+        "issues",
+        "status"
+      ]
+    },
+    "Compatibility": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "warning",
+            "error"
+          ]
+        },
+        "conflicts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warnings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrinterCheck"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "conflicts",
+        "warnings",
+        "items"
+      ]
+    },
+    "Guide": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "fold",
+            "cut",
+            "slit"
+          ]
+        },
+        "segment": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Segment endpoints x1,y1,x2,y2 in sheet mm."
+        }
+      },
+      "required": [
+        "kind",
+        "segment"
+      ]
+    },
+    "Frame": {
+      "type": "object",
+      "properties": {
+        "panels": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 5,
+            "maxItems": 5
+          }
+        },
+        "camera": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 5,
+          "maxItems": 5
+        }
+      },
+      "required": [
+        "panels",
+        "camera"
+      ]
+    },
+    "FoldStep": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "enum": [
+            "flat",
+            "crease",
+            "slit",
+            "fold",
+            "squeeze",
+            "wrap",
+            "cut",
+            "stack",
+            "open",
+            "nest"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "instruction": {
+          "type": "string"
+        },
+        "line_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "edge": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Frame"
+          }
+        }
+      },
+      "required": [
+        "action",
+        "title",
+        "instruction"
+      ]
+    },
+    "Panel": {
+      "type": "object",
+      "properties": {
+        "front": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "back": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "back_turn": {
+          "enum": [
+            0,
+            180
+          ]
+        }
+      },
+      "required": [
+        "front",
+        "back",
+        "back_turn"
+      ]
+    },
+    "Animation": {
+      "type": "object",
+      "properties": {
+        "thickness_scale": {
+          "type": "number"
+        },
+        "panel_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "pose_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "camera_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "panels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Panel"
+          }
+        }
+      },
+      "required": [
+        "thickness_scale",
+        "panel_mm",
+        "pose_fields",
+        "camera_fields",
+        "panels"
+      ]
+    },
+    "Creep": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "auto",
+            "off"
+          ]
+        },
+        "nested_layers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_mm": {
+          "type": "number"
+        },
+        "max_auto_mm": {
+          "type": "number"
+        },
+        "max_shift_mm": {
+          "type": "number"
+        },
+        "limited": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mode",
+        "nested_layers",
+        "estimated_mm",
+        "max_auto_mm",
+        "max_shift_mm",
+        "limited"
+      ]
+    },
+    "Cell": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "One-based body position; null for padding."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "One-based source id, null on a blank."
+        },
+        "rotation": {
+          "enum": [
+            0,
+            180
+          ]
+        },
+        "pile": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "box_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, right, bottom in mm from the upper-left of this face."
+        },
+        "half": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "split": {
+          "type": "number"
+        },
+        "blank": {
+          "enum": [
+            "alignment",
+            "padding"
+          ]
+        },
+        "creep_mm": {
+          "type": "number"
+        },
+        "auto_creep_mm": {
+          "type": "number"
+        },
+        "box_auto_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, right, bottom in mm from the upper-left of this face."
+        },
+        "box_before_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, right, bottom in mm from the upper-left of this face."
+        }
+      },
+      "required": [
+        "position",
+        "source",
+        "rotation",
+        "pile",
+        "box_mm"
+      ]
+    },
+    "Sheet": {
+      "type": "object",
+      "properties": {
+        "sheet": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "front": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Cell"
+          }
+        },
+        "back": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Cell"
+          }
+        },
+        "layer": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stock_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "file_sheet": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pass_pages": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "sheet",
+        "front",
+        "back"
+      ]
+    },
+    "Batch": {
+      "type": "object",
+      "properties": {
+        "batch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "first": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "last": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sheets": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "piles": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "empty_leaves": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Sheet"
+          }
+        },
+        "paper_layers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_stack_mm": {
+          "type": "number"
+        },
+        "thickness_mm": {
+          "type": "number"
+        },
+        "creep": {
+          "$ref": "#/$defs/Creep"
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stock_id": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "batch",
+        "first",
+        "last",
+        "sheets",
+        "piles",
+        "empty_leaves",
+        "items",
+        "paper_layers",
+        "estimated_stack_mm"
+      ]
+    },
+    "Cuts": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "y": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "StockResult": {
+      "type": "object",
+      "properties": {
+        "paper_profile": {
+          "type": "string"
+        },
+        "gsm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thickness_mm": {
+          "type": "number"
+        },
+        "calibration": {
+          "$ref": "#/$defs/CalibrationResult"
+        },
+        "paper_layers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_stack_mm": {
+          "type": "number"
+        },
+        "fold_mm": {
+          "type": "number"
+        },
+        "imposition": {
+          "enum": [
+            "signature",
+            "cut-fold",
+            "quarto",
+            "mini-zine"
+          ]
+        },
+        "sides": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "fold_steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FoldStep"
+          }
+        },
+        "guides_mm": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Guide"
+          }
+        },
+        "animation": {
+          "$ref": "#/$defs/Animation"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "paper_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "grid": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "axis": {
+          "enum": [
+            "left-right",
+            "top-bottom",
+            "simplex"
+          ]
+        },
+        "flip": {
+          "anyOf": [
+            {
+              "enum": [
+                "long",
+                "short"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cuts_mm": {
+          "$ref": "#/$defs/Cuts"
+        },
+        "offset_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "label": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "default",
+            "mono",
+            "color"
+          ]
+        },
+        "available": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "maxLength": 60000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Original body IDs, e.g. 2,5-7. Applies to the whole leaf.",
+          "title": "Sources"
+        },
+        "file": {
+          "type": "string"
+        },
+        "sheets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pdf_pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shared_supply": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "consumed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "binding": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "leaf_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "paper_profile",
+        "gsm",
+        "thickness_mm",
+        "paper_layers",
+        "estimated_stack_mm",
+        "id",
+        "paper_mm",
+        "grid",
+        "axis",
+        "flip",
+        "capacity",
+        "cuts_mm",
+        "offset_mm",
+        "label",
+        "mode",
+        "available",
+        "sources",
+        "file",
+        "sheets",
+        "padding",
+        "pdf_pages"
+      ]
+    },
+    "Flap": {
+      "type": "object",
+      "properties": {
+        "axis": {
+          "enum": [
+            "x",
+            "y"
+          ]
+        },
+        "at_mm": {
+          "type": "number"
+        },
+        "from_edge": {
+          "enum": [
+            "bottom",
+            "left",
+            "right"
+          ]
+        },
+        "flap_mm": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "axis",
+        "at_mm",
+        "from_edge",
+        "flap_mm"
+      ]
+    },
+    "InsertFace": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rotation": {
+          "enum": [
+            0,
+            180
+          ]
+        },
+        "box_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, right, bottom in mm from the upper-left of this face."
+        }
+      },
+      "required": [
+        "source",
+        "rotation",
+        "box_mm"
+      ]
+    },
+    "InsertResult": {
+      "type": "object",
+      "properties": {
+        "paper_profile": {
+          "type": "string"
+        },
+        "gsm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thickness_mm": {
+          "type": "number"
+        },
+        "calibration": {
+          "$ref": "#/$defs/CalibrationResult"
+        },
+        "paper_layers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_stack_mm": {
+          "type": "number"
+        },
+        "file": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "insert",
+            "foldout"
+          ]
+        },
+        "sides": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "after_body_position": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "after_body_leaf": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "assembled_leaf": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "binding": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "paper_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "trim_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "trim_box_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, right, bottom in mm from the upper-left of this face."
+        },
+        "closed_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "folds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Flap"
+          }
+        },
+        "relief_box_mm": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4,
+              "description": "Left, top, right, bottom in mm from the upper-left of this face."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "flip": {
+          "enum": [
+            "long",
+            "short"
+          ]
+        },
+        "axis": {
+          "enum": [
+            "left-right",
+            "top-bottom",
+            "simplex"
+          ]
+        },
+        "front": {
+          "$ref": "#/$defs/InsertFace"
+        },
+        "back": {
+          "$ref": "#/$defs/InsertFace"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mode": {
+          "enum": [
+            "default",
+            "mono",
+            "color"
+          ]
+        },
+        "media": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "paper_profile",
+        "gsm",
+        "thickness_mm",
+        "paper_layers",
+        "estimated_stack_mm",
+        "file",
+        "kind",
+        "sides",
+        "after_body_position",
+        "after_body_leaf",
+        "assembled_leaf",
+        "binding",
+        "paper_mm",
+        "trim_mm",
+        "trim_box_mm",
+        "closed_mm",
+        "folds",
+        "relief_box_mm",
+        "flip",
+        "axis",
+        "front",
+        "back",
+        "warnings"
+      ]
+    },
+    "SpreadResult": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "first": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "halves": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "split": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "source",
+        "first",
+        "halves",
+        "split"
+      ]
+    },
+    "AlignmentBlank": {
+      "type": "object",
+      "properties": {
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "before_source": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "enum": [
+            "insert",
+            "foldout",
+            "spread"
+          ]
+        }
+      },
+      "required": [
+        "position",
+        "before_source",
+        "reason"
+      ]
+    },
+    "Completed": {
+      "type": "object",
+      "properties": {
+        "front": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "back": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "required": [
+        "front",
+        "back"
+      ]
+    },
+    "SelectedSheet": {
+      "type": "object",
+      "properties": {
+        "sheet": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "file": {
+          "type": "string"
+        },
+        "file_sheet": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "enum": [
+            "body",
+            "insert",
+            "foldout"
+          ]
+        },
+        "batch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requested": {
+          "type": "boolean"
+        },
+        "selected": {
+          "enum": [
+            "both",
+            "front",
+            "back",
+            "none"
+          ]
+        },
+        "completed": {
+          "enum": [
+            "both",
+            "front",
+            "back",
+            "none"
+          ]
+        },
+        "front": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "back": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "sheet",
+        "file",
+        "file_sheet",
+        "kind",
+        "batch",
+        "requested",
+        "selected",
+        "completed",
+        "front"
+      ]
+    },
+    "PrintFile": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "both",
+            "front",
+            "back"
+          ]
+        },
+        "sheets": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "stock_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "insert": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "paper_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "paper_profile": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "default",
+            "mono",
+            "color"
+          ]
+        },
+        "flip": {
+          "enum": [
+            "long",
+            "short",
+            "simplex"
+          ]
+        },
+        "pdf_pages": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "paired": {
+          "type": "boolean"
+        },
+        "reverse": {
+          "type": "boolean"
+        },
+        "instruction": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "side",
+        "sheets",
+        "stock_id",
+        "insert",
+        "paper_mm",
+        "paper_profile",
+        "mode",
+        "flip",
+        "pdf_pages"
+      ]
+    },
+    "SubsetResult": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SelectedSheet"
+          }
+        },
+        "sheets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pdf_pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "completed": {
+          "$ref": "#/$defs/Completed"
+        },
+        "completed_faces": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_faces": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requires_bundle": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrintFile"
+          }
+        }
+      },
+      "required": [
+        "items",
+        "sheets",
+        "pdf_pages",
+        "completed",
+        "completed_faces",
+        "total_faces",
+        "requires_bundle",
+        "files"
+      ]
+    },
+    "PlanResult": {
+      "type": "object",
+      "properties": {
+        "paper_profile": {
+          "type": "string"
+        },
+        "gsm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "thickness_mm": {
+          "type": "number"
+        },
+        "calibration": {
+          "$ref": "#/$defs/CalibrationResult"
+        },
+        "paper_layers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_stack_mm": {
+          "type": "number"
+        },
+        "fold_mm": {
+          "type": "number"
+        },
+        "imposition": {
+          "enum": [
+            "signature",
+            "cut-fold",
+            "quarto",
+            "mini-zine"
+          ]
+        },
+        "sides": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "fold_steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FoldStep"
+          }
+        },
+        "guides_mm": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Guide"
+          }
+        },
+        "animation": {
+          "$ref": "#/$defs/Animation"
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "leaf_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "binding": {
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "margin_mm": {
+          "type": "number"
+        },
+        "gutter_mm": {
+          "type": "number"
+        },
+        "sheets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pdf_pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "batch_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "paper_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "grid": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "axis": {
+          "enum": [
+            "left-right",
+            "top-bottom",
+            "simplex"
+          ]
+        },
+        "flip": {
+          "anyOf": [
+            {
+              "enum": [
+                "long",
+                "short"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cuts_mm": {
+          "$ref": "#/$defs/Cuts"
+        },
+        "offset_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "stocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StockResult"
+          }
+        },
+        "batches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Batch"
+          }
+        },
+        "signature_padding": {
+          "enum": [
+            "center",
+            "end"
+          ]
+        },
+        "center_blank_after": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "creep": {
+          "$ref": "#/$defs/Creep"
+        },
+        "requires_bundle": {
+          "type": "boolean"
+        },
+        "manual_bundle": {
+          "type": "boolean"
+        },
+        "source_pages": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "spreads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpreadResult"
+          }
+        },
+        "alignment_blanks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AlignmentBlank"
+          }
+        },
+        "inserts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InsertResult"
+          }
+        },
+        "total_sheets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_pdf_pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "assembled_leaves": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "print_rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrintRule"
+          }
+        },
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "subset": {
+          "$ref": "#/$defs/SubsetResult"
+        }
+      },
+      "required": [
+        "paper_profile",
+        "gsm",
+        "thickness_mm",
+        "paper_layers",
+        "estimated_stack_mm",
+        "pages",
+        "leaf_mm",
+        "binding",
+        "margin_mm",
+        "gutter_mm",
+        "sheets",
+        "pdf_pages",
+        "padding",
+        "batch_count"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "stocks",
+            "requires_bundle"
+          ]
+        },
+        {
+          "required": [
+            "paper_mm",
+            "grid",
+            "axis",
+            "flip",
+            "capacity",
+            "cuts_mm"
+          ]
+        }
+      ]
+    },
+    "OutputResult": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/PlanResult"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "output": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "output"
+          ]
+        }
+      ],
+      "description": "Export or proof. Batches are removed from the stdout result."
+    },
+    "Assembly": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/PlanResult"
+        },
+        {
+          "required": [
+            "batches"
+          ]
+        }
+      ],
+      "description": "ZIP assembly.json without the transport envelope."
+    },
+    "Error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "loc": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "msg": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "loc",
+              "msg"
+            ]
+          }
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "Failure": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "$ref": "#/$defs/Error"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "error"
+      ],
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "ExportResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "export"
+        },
+        "result": {
+          "$ref": "#/$defs/OutputResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "InspectResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "inspect"
+        },
+        "result": {
+          "$ref": "#/$defs/InspectResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "PlanResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "plan"
+        },
+        "result": {
+          "$ref": "#/$defs/PlanResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "ProofResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "proof"
+        },
+        "result": {
+          "$ref": "#/$defs/OutputResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "ReorderResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "reorder"
+        },
+        "result": {
+          "$ref": "#/$defs/ReorderResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "SchemaResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "schema"
+        },
+        "result": {
+          "$ref": "#/$defs/SchemaResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "SortResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "sort"
+        },
+        "result": {
+          "$ref": "#/$defs/SortResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "ThumbnailResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "thumbnail"
+        },
+        "result": {
+          "$ref": "#/$defs/ThumbnailResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "PrintersResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "printers"
+        },
+        "result": {
+          "$ref": "#/$defs/PrintersResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "CalibrateResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "ok": {
+          "const": true
+        },
+        "command": {
+          "const": "calibrate"
+        },
+        "result": {
+          "$ref": "#/$defs/CalibrationResult"
+        }
+      },
+      "required": [
+        "version",
+        "ok",
+        "command",
+        "result"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    }
+  }
+}

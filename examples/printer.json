@@ -1,0 +1,17 @@
+{
+  "technology": "inkjet",
+  "color": true,
+  "max_paper": "A4",
+  "plain_min_gsm": 64,
+  "plain_max_gsm": 90,
+  "special_max_gsm": 200,
+  "duplex": "auto",
+  "duplex_papers": [
+    "A4",
+    "Letter"
+  ],
+  "duplex_profiles": [
+    "copy",
+    "recycled"
+  ]
+}

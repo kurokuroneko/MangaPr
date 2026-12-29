@@ -1,2 +1,3 @@
 #pragma once
+constexpr char response_text[]=R"MANGAPR(@MANGAPR_RESPONSE@)MANGAPR";
 constexpr char schema_text[]=R"MANGAPR(@MANGAPR_SCHEMA@)MANGAPR";

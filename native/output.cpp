@@ -3,9 +3,7 @@
 #include <random>
 namespace mp {
 namespace {
-double val(const J &a, int i) {
-    return a.at(i).get<double>();
-}
+double val(const J &a, int i) { return a.at(i).get<double>(); }
 struct Rect {
     double x, y, r, b;
     Rect(const J &a) : x(val(a, 0)), y(val(a, 1)), r(val(a, 2)), b(val(a, 3)) {}
@@ -53,6 +51,17 @@ struct Canvas {
     void line(double x, double y, double r, double b, string dash = "[]", double weight = .5) {
         data << "q 0.4 G " << weight << " w " << dash << " 0 d " << x * PT << " " << (h - y) * PT
              << " m " << r * PT << " " << (h - b) * PT << " l S Q\n";
+    }
+    // Convert the CLI's top-left mm affine into PDF's bottom-left point space.
+    void matrix(const J &m) {
+        data << val(m, 0) << " " << -val(m, 1) << " " << -val(m, 2) << " " << val(m, 3) << " "
+             << (val(m, 4) + h * val(m, 2)) * PT << " " << (h * (1 - val(m, 3)) - val(m, 5)) * PT
+             << " cm\n";
+    }
+    void label(string text, double x, double y, double mm) {
+        mm = min(mm, (w - 4) / (.68 * text.size()));
+        data << "BT /F " << mm * PT << " Tf 1 0 0 1 " << (x - text.size() * mm * .28) * PT << " "
+             << (h - y) * PT << " Tm (" << text << ") Tj ET\n";
     }
     void marks(const J &cuts) {
         for (double x : cuts.at("x"))
@@ -119,7 +128,10 @@ struct Canvas {
         text("S" + to_string(sheet) + (back ? "  BACK" : "  FRONT") + "  #" +
                  (pile < 10 ? "0" : "") + to_string(pile),
              .04, .17);
-        text(axis == "left-right" ? "FLIP L/R" : "FLIP T/B", .036, .235);
+        text(axis == "simplex"      ? "PRINT ONE SIDE"
+             : axis == "left-right" ? "FLIP L/R"
+                                    : "FLIP T/B",
+             .036, .235);
     }
     // PDF pages are grafted as Form XObjects. Only the clipping rectangle changes
     // for a spread, so the text, fonts and vector art stay in the original PDF space.
@@ -195,28 +207,156 @@ struct Canvas {
         ACTION(pdf_insert_page(ctx, out.doc.get(), -1, page.get()));
     }
 };
-void writeBody(const J &plan, const J &stock, int id, const fs::path &path, Source *source,
-               bool marks) {
-    Writer writer(source);
-    for (auto &batch : plan.at("batches")) {
-        if (integer(batch, "stock_id") != id)
-            continue;
-        for (auto &sheet : batch["items"])
-            for (bool back : {false, true}) {
-                Canvas canvas(writer, stock["paper_mm"]);
-                for (auto &cell : sheet[back ? "back" : "front"])
-                    canvas.place(cell, sheet["sheet"], back, str(stock, "axis"));
-                if (marks && !back)
-                    canvas.marks(stock["cuts_mm"]);
-                canvas.finish();
+void testPDF(const J &info, string test, const fs::path &path) {
+    Writer writer(nullptr);
+    const auto &size = info["entry"]["paper_mm"];
+    const double w = val(size, 0), h = val(size, 1), cx = w / 2, cy = h / 2,
+                 unit = min({w / 20, h / 20, 6.});
+    const int pages = test == "feed" ? 4 : test == "area" || test == "guide" ? 1 : 2;
+    for (int i = 0; i < pages; ++i) {
+        Canvas c(writer, size);
+        auto arrow = [&]() {
+            c.line(cx, cy - unit * 3, cx, cy - unit * 6, "[]", 1.2);
+            for (double sign : {-1., 1.})
+                c.line(cx, cy - unit * 6, cx + sign * unit, cy - unit * 5, "[]", 1.2);
+        };
+        if (test == "feed") {
+            arrow();
+            string face = i < 2 ? "F" : "B";
+            c.label(face + to_string(i % 2 + 1), cx, cy + unit, unit * 4);
+            c.label(i < 2 ? "PASS 1   FRONT" : "PASS 2   BACK", cx, cy + 3 * unit, unit * .85);
+            c.label("100%    SINGLE SIDE    KEEP ORDER", cx, cy + 5 * unit, unit * .6);
+        } else if (test == "area") {
+            // Edge bars run to the media boundary. The first ink after clipping
+            // indicates the unprintable margin even between labelled ticks.
+            for (int side = 0; side < 4; ++side) {
+                auto line = [&](double d, double p, double e, double q, double width) {
+                    if (side == 0)
+                        c.line(d, cy + p, e, cy + q, "[]", width);
+                    if (side == 1)
+                        c.line(cx + p, d, cx + q, e, "[]", width);
+                    if (side == 2)
+                        c.line(w - d, cy + p, w - e, cy + q, "[]", width);
+                    if (side == 3)
+                        c.line(cx + p, h - d, cx + q, h - e, "[]", width);
+                };
+                double limit = min(30., (side % 2 ? h : w) * .27);
+                line(0, -unit / 2, limit, -unit / 2, unit * PT * .6);
+                for (int d = 0; d <= limit; ++d)
+                    line(d, 0, d, (d % 5 == 0 ? 1.4 : .7) * unit, .5);
             }
+            c.label("TOP", cx, cy - unit * 3, unit);
+            c.label("EDGE   1 mm   /   5 mm", cx, cy, unit * .83);
+            c.label("100%   NO FIT", cx, cy + unit * 2, unit * .7);
+            double ref = info["reference_mm"];
+            c.line(cx - ref / 2, cy + unit * 3, cx + ref / 2, cy + unit * 3);
+            c.label(num(ref) + " mm", cx, cy + unit * 4, unit * .55);
+        } else if (test == "guide") {
+            arrow();
+            string turn = str(info["manual"], "reload");
+            c.label("1   FRONT   /   SINGLE SIDED", cx, cy, unit * .87);
+            c.label(turn == "lr"     ? "2   FLIP LEFT / RIGHT"
+                    : turn == "tb"   ? "2   FLIP TOP / BOTTOM"
+                    : turn == "keep" ? "2   KEEP STACK AS IS"
+                                     : "2   ROTATE STACK 180",
+                    cx, cy + unit * 2, unit * .87);
+            c.label("3   BACK   /   SINGLE SIDED", cx, cy + unit * 4, unit * .87);
+            c.label("100%   DO NOT REORDER OR OMIT BLANKS", cx, cy + unit * 6, unit * .57);
+        } else {
+            if (test == "verify")
+                c.matrix(info[i ? "back_matrix" : "front_matrix"]);
+            else if (i && info.contains("manual") && info["manual"]["rotate"] == true)
+                c.matrix(J{-1, 0, 0, -1, w, h});
+            double ref = info["reference_mm"];
+            arrow();
+            c.label(i ? "BACK   B" : "FRONT   F", cx, cy - unit * 2, unit);
+            for (double x : {cx - ref / 2, cx, cx + ref / 2}) {
+                for (double sign : {-1., 1.}) {
+                    double from = i ? 0 : unit * .42, to = i ? unit * .39 : unit;
+                    c.line(x + sign * from, cy, x + sign * to, cy, "[]", i ? 1 : .55);
+                    c.line(x, cy + sign * from, x, cy + sign * to, "[]", i ? 1 : .55);
+                }
+            }
+            c.label(num(ref) + " mm    +    TO    +", cx, cy + unit * 2.6, unit * .75);
+            c.label(test == "verify" ? "VERIFY   100%" : "MEASURE   100%", cx, cy + unit * 4,
+                    unit * .72);
+        }
+        c.finish();
     }
     writer.write(path);
 }
-void writeInsert(const J &insert, const fs::path &path, Source *source) {
+bool manualPasses(const J &s) {
+    return s.contains("calibration") && s["calibration"].contains("manual");
+}
+void writeBody(const J &plan, const J &stock, int id, const fs::path &path, Source *source,
+               bool marks, int pass = -1, const J *selected = nullptr) {
+    Writer writer(source);
+    vector<const J *> sheets;
+    if (selected) {
+        // The subset manifest already includes calibrated back-pass order.
+        map<int, const J *> index;
+        for (const auto &batch : plan.at("batches"))
+            for (const auto &sheet : batch["items"])
+                if (stockId(batch, sheet) == id)
+                    index[sheet["sheet"]] = &sheet;
+        for (int number : *selected)
+            sheets.push_back(index.at(number));
+    } else {
+        for (const auto &batch : plan.at("batches"))
+            for (const auto &sheet : batch["items"])
+                if (stockId(batch, sheet) == id)
+                    sheets.push_back(&sheet);
+        if (pass == 1 && stock["calibration"]["manual"]["reverse"] == true)
+            reverse(sheets.begin(), sheets.end());
+    }
+    for (auto ptr : sheets) {
+        const auto &sheet = *ptr;
+        for (bool back : {false, true}) {
+            if ((pass >= 0 && back != bool(pass)) || (back && integer(plan, "sides", 2) == 1))
+                continue;
+            Canvas canvas(writer, stock["paper_mm"]);
+            if (stock.contains("calibration"))
+                canvas.matrix(stock["calibration"][back ? "back_matrix" : "front_matrix"]);
+            for (auto &cell : sheet[back ? "back" : "front"])
+                canvas.place(cell, sheet["sheet"], back, str(stock, "axis"));
+            if (marks && !back) {
+                canvas.marks(stock["cuts_mm"]);
+                if (stock.contains("guides_mm")) {
+                    for (const auto &guide : stock["guides_mm"]) {
+                        auto &s = guide["segment"];
+                        double x = s[0], y = s[1], u = s[2], v = s[3];
+                        if (guide["kind"] == "slit") {
+                            canvas.line(x, y, u, v, "[]", .45);
+                            for (double edge : {x, u})
+                                canvas.line(edge, y - 1, edge, y + 1, "[]", .45);
+                        } else if (guide["kind"] == "fold") {
+                            if (x == u)
+                                for (double start : {y, v - 7})
+                                    canvas.line(x, start, x, start + 7, "[1 2]", .45);
+                            else
+                                for (double start : {x, u - 7})
+                                    canvas.line(start, y, start + 7, y, "[1 2]", .45);
+                        }
+                    }
+                } else if (stock.contains("fold_mm")) {
+                    double x = stock["fold_mm"];
+                    for (double y : {0., canvas.h - 7})
+                        canvas.line(x, y, x, y + 7, "[1 2]", .45);
+                }
+            }
+            canvas.finish();
+        }
+    }
+    writer.write(path);
+}
+void writeInsert(const J &insert, const fs::path &path, Source *source, int pass = -1) {
     Writer writer(source);
     for (bool back : {false, true}) {
+        if (pass >= 0 && back != bool(pass))
+            continue;
         Canvas canvas(writer, insert["paper_mm"]);
+        if (insert.contains("calibration"))
+            canvas.matrix(insert["calibration"][back ? "back_matrix" : "front_matrix"]);
         canvas.place(insert[back ? "back" : "front"], 1, back, str(insert, "axis"));
         if (!back)
             canvas.trim(insert);
@@ -227,17 +367,61 @@ void writeInsert(const J &insert, const fs::path &path, Source *source) {
 
 string assembly(const J &p) {
     ostringstream text;
+    const bool folded = p.contains("imposition");
+    const int sides = integer(p, "sides", 2);
     text << "\xEF\xBB\xBF"
          << "MangaPr 装配单\n按实际大小 100% "
-            "打印，每面一页，不跳过空白背面。以原纸正面左上角为坐标原点，单位 mm。\n"
-         << "各批分别裁切，正面朝上，纸号小的在上。正面从左到右、从上到下依次取叠，按批号从上到下合"
-            "叠。\n"
-         << "装订侧为" << (p["binding"] == "right" ? "右" : "左") << "侧。正文统一裁成 "
-         << val(p["leaf_mm"], 0) << " × " << val(p["leaf_mm"], 1) << " mm。\n"
+            "打印，每面一页，正文不跳过空白背面。以原纸正面左上角为坐标原点，单位 mm。\n"
+         << (folded && p.contains("stocks") ? "按下方各纸型步骤处理，保留空白，按全卷纸号组装。\n"
+             : p.contains("fold_steps") ? "按以下步骤处理每张纸，保留所有空白。按印张顺序组装。\n"
+             : folded
+                 ? "只裁外侧余边。每张正面朝外，对折后第 1 张包住第 2 "
+                   "张，依次向内套。保留全部空白，按帖号配帖后装订。\n"
+                 : "各批分别裁切，正面朝上，纸号小的在上。正面从左到右、从上到下依次取叠，按批号"
+                   "从上到下合叠。\n")
+         << "装订侧为" << (p["binding"] == "right" ? "右" : "左")
+         << (folded ? "侧。折后尺寸 " : "侧。正文统一裁成 ") << val(p["leaf_mm"], 0) << " × "
+         << val(p["leaf_mm"], 1) << " mm。\n"
          << "请在驱动中选择颜色模式，PDF 保留原稿颜色。指定页的另一面使用相同纸张和模式。\n";
+    text << "装订处合计 " << p["paper_layers"] << " 层纸，估厚 " << p["estimated_stack_mm"]
+         << " mm（不含胶、折痕及压实影响）。\n";
+    auto thickness = [&](const J &s) {
+        text << "，" << str(schema()["paper_profiles"].at(str(s, "paper_profile")), "name");
+        if (!s["gsm"].is_null())
+            text << " " << s["gsm"] << " g/m²";
+        text << "，纸厚 " << s["thickness_mm"] << " mm";
+    };
+    if (p.contains("compatibility")) {
+        text << "打印机检查（仅核对已填写的参数）  " << p["compatibility"]["conflicts"]
+             << " 项不兼容，" << p["compatibility"]["warnings"] << " 项需确认。\n";
+        for (const auto &item : p["compatibility"]["items"])
+            for (const auto &issue : item["issues"])
+                text << str(item, "file") << "  " << str(issue, "message") << "\n";
+    }
+    if (p.contains("fold_steps")) {
+        for (auto &step : p["fold_steps"])
+            text << str(step, "title") << "　" << str(step, "instruction") << "\n";
+        for (auto &m : p["guides_mm"])
+            text << (m["kind"] == "fold"   ? "折线"
+                     : m["kind"] == "slit" ? "局部切口"
+                                           : "裁线")
+                 << " [x1,y1,x2,y2] mm " << m["segment"] << "\n";
+    }
+    if (p.contains("fold_mm"))
+        text << "正文距原纸左边 " << p["fold_mm"] << " mm 为折线，不可裁开。\n";
+    if (folded && p.contains("stocks")) {
+        text << "先去除外侧余边。折线不可裁开。不同文件的纸张按末尾清单配回原位。\n";
+    }
+    if (folded) {
+        if (integer(p, "center_blank_after"))
+            text << "正文 P" << p["center_blank_after"] << " 后为两面空白。\n";
+    }
     auto paper = [&](const J &s) {
-        text << val(s["paper_mm"], 0) << " × " << val(s["paper_mm"], 1) << " mm，"
-             << (s["flip"] == "long" ? "长边" : "短边") << "翻转";
+        text << val(s["paper_mm"], 0) << " × " << val(s["paper_mm"], 1) << " mm，";
+        if (integer(s, "sides", 2) == 1)
+            text << "单面打印，仅印插页文件第 1 页";
+        else
+            text << (s["flip"] == "long" ? "长边" : "短边") << "翻转";
         if (s.contains("mode"))
             text << "，"
                  << (s["mode"] == "color"  ? "彩印"
@@ -247,9 +431,37 @@ string assembly(const J &p) {
     auto body = [&](const J &s) {
         if (!integer(s, "sheets"))
             return;
-        text << str(s, "file", "body.pdf") << "  " << str(s, "label") << "  ";
-        paper(s);
+        if (manualPasses(s)) {
+            const auto &m = s["calibration"]["manual"];
+            text << str(m, "front_file") << " + " << str(m, "back_file") << "  "
+                 << str(m, "instruction")
+                 << " 每对文件整叠打印完再按正面顺序分批，勿在驱动中再次翻转或倒序。\n";
+        } else
+            text << str(s, "file", "body.pdf") << "  ";
+        text << str(s, "label") << "  ";
+        if (sides == 1)
+            text << val(s["paper_mm"], 0) << " × " << val(s["paper_mm"], 1) << " mm，单面打印，"
+                 << (s.value("mode", "default") == "color"  ? "彩印"
+                     : s.value("mode", "default") == "mono" ? "黑白"
+                                                            : "驱动默认");
+        else if (manualPasses(s))
+            text << s["paper_mm"] << " mm，手动双面，"
+                 << (s.value("mode", "default") == "color"  ? "彩印"
+                     : s.value("mode", "default") == "mono" ? "黑白"
+                                                            : "驱动默认");
+        else
+            paper(s);
+        thickness(s);
         text << "，共 " << s["sheets"] << " 张。\n";
+        if (folded && p.contains("stocks")) {
+            for (const auto &step : s["fold_steps"])
+                text << str(step, "title") << "　" << str(step, "instruction") << "\n";
+            for (const auto &guide : s["guides_mm"])
+                text << (guide["kind"] == "fold"   ? "折线"
+                         : guide["kind"] == "slit" ? "中缝"
+                                                   : "裁线")
+                     << " [x1,y1,x2,y2] mm " << guide["segment"] << "\n";
+        }
         for (auto key : {"x", "y"})
             if (!s["cuts_mm"][key].empty()) {
                 text << "裁线距" << (string(key) == "x" ? "左" : "上") << "（mm）";
@@ -264,6 +476,32 @@ string assembly(const J &p) {
     } else
         body(p);
     for (auto &b : p["batches"]) {
+        if (folded && p.contains("stocks")) {
+            text << "第 " << b["batch"] << (sides == 1 ? " 册" : " 帖") << "，正文 P" << b["first"]
+                 << "–" << b["last"] << "，补白 " << b["padding"] << " 面。";
+            if (b.contains("creep"))
+                text << "最大内移 " << b["creep"]["max_shift_mm"] << " mm。";
+            text << "\n";
+            for (const auto &sheet : b["items"]) {
+                const auto &s = p["stocks"].at(stockId(b, sheet) - 1);
+                int number = sheet["file_sheet"];
+                text << "  全卷第 " << sheet["sheet"] << " 张，帖内第 " << sheet["layer"]
+                     << " 张　";
+                if (manualPasses(s)) {
+                    const auto &m = s["calibration"]["manual"];
+                    text << str(m, "front_file") << " 第 " << sheet["pass_pages"][0] << " 面 + "
+                         << str(m, "back_file") << " 第 " << sheet["pass_pages"][1] << " 面";
+                } else {
+                    text << str(s, "file") << " 第 " << number << " 张（PDF 第 "
+                         << sides * (number - 1) + 1;
+                    if (sides == 2)
+                        text << "–" << sides * number;
+                    text << " 面）";
+                }
+                text << "\n";
+            }
+            continue;
+        }
         auto &first = b["items"].front();
         auto &last = b["items"].back();
         int a = integer(first, "file_sheet", first["sheet"]),
@@ -271,9 +509,30 @@ string assembly(const J &p) {
         string file = b.contains("stock_id")
                           ? str(p["stocks"].at(integer(b, "stock_id") - 1), "file")
                           : "body.pdf";
-        text << "第 " << b["batch"] << " 批，" << file << " 第 " << a << "–" << z << " 张（PDF 第 "
-             << 2 * a - 1 << "–" << 2 * z << " 面），正文 P" << b["first"] << "–" << b["last"]
-             << "，去掉末尾 " << b["empty_leaves"] << " 张全空填充叶。\n";
+        const J &stock = b.contains("stock_id") ? p["stocks"].at(integer(b, "stock_id") - 1) : p;
+        text << "第 " << b["batch"] << (folded ? " 帖，" : " 批，");
+        if (manualPasses(stock))
+            text << str(stock["calibration"]["manual"], "front_file") << " 正面第 " << a << "–" << z
+                 << " 张";
+        else
+            text << file << " 第 " << a << "–" << z << " 张（PDF 第 " << sides * (a - 1) + 1 << "–"
+                 << sides * z << " 面）";
+        text << "，正文 P" << b["first"] << "–" << b["last"];
+        if (b.contains("creep")) {
+            const auto &c = b["creep"];
+            text << "，套入 " << c["nested_layers"] << " 层";
+            if (c["mode"] == "off")
+                text << "，未补偿爬移";
+            else {
+                text << "，每页向书脊最多内移 " << c["max_shift_mm"] << " mm";
+                if (c["limited"])
+                    text << "（预计 " << c["estimated_mm"] << " mm，已按内侧留白限制）";
+            }
+        }
+        if (folded)
+            text << "，补白 " << b["padding"] << " 面。\n";
+        else
+            text << "，去掉末尾 " << b["empty_leaves"] << " 张全空填充叶。\n";
     }
     if (p.contains("alignment_blanks"))
         for (auto &b : p["alignment_blanks"])
@@ -287,13 +546,25 @@ string assembly(const J &p) {
             << "插页按未插入时的正文叶数定位，同一位置按文件号叠放。正面实线为裁边，虚线为折线。\n";
         for (auto &s : p["inserts"]) {
             int n = s["after_body_leaf"];
-            text << str(s, "file") << "  放在"
-                 << (n ? "正文第 " + to_string(n) + " 张书叶后" : "正文之前") << "，组装后为全书第 "
-                 << s["assembled_leaf"] << " 张书叶。\n";
+            if (manualPasses(s)) {
+                const auto &m = s["calibration"]["manual"];
+                text << str(m, "front_file") << " + " << str(m, "back_file") << "  "
+                     << str(m, "instruction");
+            } else
+                text << str(s, "file");
+            text << "  放在" << (n ? "正文第 " + to_string(n) + " 张书叶后" : "正文之前")
+                 << "，组装后为全书第 " << s["assembled_leaf"] << " 张书叶。\n";
             text << "正面原稿 " << s["front"]["source"] << "，背面原稿 "
                  << (s["back"]["source"].is_null() ? "空白" : s["back"]["source"].dump()) << "。"
                  << str(s, "media") << " ";
-            paper(s);
+            if (!manualPasses(s))
+                paper(s);
+            else
+                text << s["paper_mm"] << " mm，手动双面，"
+                     << (s.value("mode", "default") == "color"  ? "彩印"
+                         : s.value("mode", "default") == "mono" ? "黑白"
+                                                                : "驱动默认");
+            thickness(s);
             text << "。\n";
             text << "裁后展开 " << s["trim_mm"] << "，裁边左上右下（mm） " << s["trim_box_mm"]
                  << "。\n";
@@ -380,9 +651,15 @@ struct Staging {
 void save(const J &j, J &p, Source *src) {
     auto dest = fs::absolute(pathOf(str(j, "output"))).lexically_normal();
     string ext = lower(utf8(dest.extension()));
-    bool bundle = ext == ".zip" && j["command"] == "export";
-    require(bundle || !p.value("requires_bundle", false),
-            "mixed stocks and inserts require an output ending in .zip");
+    bool bundle = ext == ".zip" && (j["command"] == "export" || p.value("manual_bundle", false));
+    if (p.contains("subset")) {
+        require(!p["subset"]["files"].empty(), "no printable sides selected");
+        require(bundle || !p["subset"]["requires_bundle"].get<bool>(),
+                "selection spans multiple print files; use .zip");
+    } else
+        require(bundle || !p.value("requires_bundle", false),
+                "mixed stocks and inserts require an output ending in .zip; manual duplex also "
+                "requires .zip");
     require(bundle || ext == ".pdf", "output must end in .pdf or use .zip for an export bundle");
     bool overwrite = j["overwrite"], marks = j["command"] == "proof" || j.value("cut_marks", false);
     auto exists = []() { throw Failure("output already exists", "output_exists", 3); };
@@ -393,24 +670,82 @@ void save(const J &j, J &p, Source *src) {
     }
     Staging stage(dest.parent_path());
     auto path = stage.folder / (bundle ? "result.zip" : "result.pdf");
-    if (bundle) {
+    if (j["command"] == "calibrate") {
+        testPDF(p, str(j, "test"), path);
+    } else if (p.contains("subset")) {
+        unique_ptr<Bundle> zip;
+        if (bundle)
+            zip = make_unique<Bundle>(path);
+        const auto tmp = bundle ? stage.folder / "part.pdf" : path;
+        ostringstream list;
+        list << "\xEF\xBB\xBF"
+             << "MangaPr 局部打印单 · 原全卷纸号，正文之后为独立插页或折页。\n"
+             << "按实际大小 100% 打印，保留空白面。单面文件关闭驱动双面和逆序。"
+                "补背面时仅放入对应纸张，核对进纸方向和顺序。\n";
+        for (const auto &file : p["subset"]["files"]) {
+            int id = file["stock_id"], insert = file["insert"];
+            const J &stock = insert ? p["inserts"].at(insert - 1) : id ? p["stocks"].at(id - 1) : p;
+            int pass = file["side"] == "both" ? -1 : file["side"] == "back" ? 1 : 0;
+            if (insert)
+                writeInsert(stock, tmp, src, pass);
+            else
+                writeBody(p, stock, id, tmp, src, marks, pass, &file["sheets"]);
+            if (zip)
+                zip->file(str(file, "file"), tmp);
+            list << "\n"
+                 << str(file, "file") << "  " << file["paper_mm"] << " mm  "
+                 << str(schema()["paper_profiles"].at(str(stock, "paper_profile")), "name") << "  "
+                 << (file["mode"] == "mono"    ? "黑白"
+                     : file["mode"] == "color" ? "彩色"
+                                               : "默认")
+                 << "  "
+                 << (pass == 1                ? "仅背面"
+                     : pass == 0              ? "仅正面"
+                     : file["flip"] == "long" ? "长边双面"
+                                              : "短边双面")
+                 << "  文件内纸号顺序 " << file["sheets"] << "\n";
+            if (manualPasses(stock))
+                list << str(file, "instruction") << "\n";
+            if (insert)
+                list << "装入全书第 " << stock["assembled_leaf"] << " 张书叶处。\n";
+        }
+        if (zip) {
+            zip->text("assembly.txt", list.str());
+            zip->text("assembly.json", p.dump());
+            zip->check(archive_write_close(zip->zip.get()));
+        }
+    } else if (bundle) {
         Bundle zip(path);
         auto tmp = stage.folder / "part.pdf";
-        if (p.contains("stocks")) {
-            for (auto &stock : p["stocks"])
-                if (integer(stock, "sheets")) {
-                    writeBody(p, stock, stock["id"], tmp, src, marks);
-                    zip.file(stock["file"], tmp);
-                }
-        } else if (integer(p, "sheets")) {
-            writeBody(p, p, 0, tmp, src, marks);
-            zip.file("body.pdf", tmp);
-        }
-        if (p.contains("inserts"))
-            for (auto &insert : p["inserts"]) {
-                writeInsert(insert, tmp, src);
-                zip.file(insert["file"], tmp);
+        auto write = [&](const J &stock, bool insert, int id) {
+            auto pass = [&](int side) {
+                if (insert)
+                    writeInsert(stock, tmp, src, side);
+                else
+                    writeBody(p, stock, id, tmp, src, marks, side);
+            };
+            if (manualPasses(stock)) {
+                const auto &info = stock["calibration"];
+                pass(0);
+                zip.file(info["manual"]["front_file"], tmp);
+                pass(1);
+                zip.file(info["manual"]["back_file"], tmp);
+                testPDF(info, "guide", tmp);
+                zip.file(info["manual"]["guide_file"], tmp);
+            } else {
+                pass(-1);
+                zip.file(str(stock, "file", "body.pdf"), tmp);
             }
+        };
+        if (p.contains("stocks")) {
+            for (const auto &stock : p["stocks"])
+                if (integer(stock, "sheets"))
+                    write(stock, false, integer(stock, "id"));
+        } else if (integer(p, "sheets"))
+            write(p, false, 0);
+        if (p.contains("inserts"))
+            for (const auto &insert : p["inserts"])
+                write(insert, true, 0);
         zip.text("assembly.txt", assembly(p));
         zip.text("assembly.json", p.dump());
         zip.check(archive_write_close(zip.zip.get()));

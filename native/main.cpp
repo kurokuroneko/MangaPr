@@ -122,14 +122,41 @@ struct InvalidField : Failure {
     using Failure::Failure;
 };
 J execute(J j) {
+    if (j.is_object() && j.contains("imposition") && j["imposition"].is_string()) {
+        const auto mode = str(j, "imposition");
+        if (mode == "signature" || mode == "mini-zine") {
+            if (!j.contains("rows"))
+                j["rows"] = mode == "signature" ? 1 : 2;
+            if (!j.contains("cols"))
+                j["cols"] = mode == "signature" ? 2 : 4;
+            if (!j.contains("orientation"))
+                j["orientation"] = "landscape";
+            if (!j.contains("flip"))
+                j["flip"] = "short";
+        }
+    }
     try {
         validate(j, schema()["request_schema"], "request");
     } catch (const Failure &e) {
         throw InvalidField(e.what());
     }
     string cmd = j["command"];
-    if (cmd == "schema")
-        return schema();
+    if (cmd == "schema") {
+        J info = schema();
+        info["cli_version"] = MANGAPR_VERSION;
+        info["protocol_version"] = 1;
+        info["response_schema"] = J::parse(response_text);
+#ifdef _WIN32
+        info["windows_printers"] = true;
+#else
+        info["windows_printers"] = false;
+#endif
+        return info;
+    }
+    if (cmd == "calibrate" && !j.contains("output"))
+        return calibrate(j.at("calibration"));
+    if (cmd == "printers")
+        return queryPrinters(j);
     if (cmd == "sort") {
         auto names = j["names"].get<vector<string>>();
         IDs ids(names.size());
@@ -177,7 +204,8 @@ J arguments(const vector<string> &args) {
         j["names"] = vector<string>(args.begin() + 2, args.end());
         return j;
     }
-    static const set<string> flags = {"cut_marks", "overwrite", "names", "geometry", "color"};
+    static const set<string> flags = {"cut_marks", "overwrite", "names", "geometry",
+                                      "color", "animation", "allow_printer_access"};
     static const set<string> integers = {"rows", "cols",  "batch_size", "pages",
                                          "page", "sheet", "max_edge"};
     static const set<string> files = {"specials", "stocks", "print_rules"};
@@ -189,6 +217,11 @@ J arguments(const vector<string> &args) {
         string key = arg.substr(2, eq - 2);
         replace(key.begin(), key.end(), '-', '_');
         require(key != "command" && key != "moves", "invalid option " + arg);
+        if (key == "remaining") {
+            require(eq == string::npos, "unexpected flag value");
+            j["subset"][key] = true;
+            continue;
+        }
         if (flags.contains(key)) {
             require(eq == string::npos, "unexpected flag value");
             j[key] = true;
@@ -196,12 +229,18 @@ J arguments(const vector<string> &args) {
         }
         require(eq != string::npos || i + 1 < args.size(), "missing argument for " + arg);
         string s = eq == string::npos ? args[++i] : arg.substr(eq + 1);
-        if (integers.contains(key))
+        if (key == "sheets" || key == "side" || key == "mark")
+            j["subset"][key] = s;
+        else if (key == "completed")
+            j["subset"][key] = readJson(s);
+        else if (integers.contains(key))
             j[key] = parseInt(s);
+        else if (key == "printer" || key == "calibration")
+            j[key] = readJson(s);
         else if (files.contains(key)) {
             j[key] = readJson(s);
             require(j[key].is_array(), "expected JSON array");
-        } else if (key == "margin_mm" || key == "gutter_mm")
+        } else if (key == "margin_mm" || key == "gutter_mm" || key == "thickness_mm" || key == "gsm")
             j[key] = number(s);
         else if (key == "move") {
             auto p = s.rfind(':');
@@ -234,7 +273,13 @@ template <class F> int respond(F input) {
         status = s;
     };
     try {
-        auto result = execute(input());
+        auto request = input();
+        auto command = request.is_object() && request.contains("command") &&
+                               request["command"].is_string()
+                           ? str(request, "command")
+                           : string();
+        auto result = execute(std::move(request));
+        response["command"] = command;
         response["ok"] = true;
         response["result"] = std::move(result);
     } catch (const InvalidField &e) {
@@ -257,17 +302,30 @@ int run(vector<string> args) {
     if (args.size() < 2 || args[1] == "--help" || args[1] == "-h" ||
         (args.size() > 2 && args[2] == "--help")) {
         cout
-            << "MangaPr C++  |  schema, sort, reorder, inspect, thumbnail, plan, export, proof, "
+            << "MangaPr C++  |  schema, printers, calibrate, sort, reorder, inspect, thumbnail, plan, export, proof, "
                "run, stdio\n"
+#ifdef MANGAPR_WITH_GUI
+               "mangapr gui [--no-browser]\n"
+#endif
                "mangapr run [request.json|-]  |  mangapr stdio (one UTF-8 JSON per line)\n"
+               "mangapr calibrate --calibration FILE [--test feed|area|register|verify --output FILE.pdf]\n"
+               "mangapr printers --allow-printer-access [--device NAME [--paper A4]]  (Windows, ask first)\n"
                "mangapr inspect --input book.pdf [--names --geometry --color]\n"
                "mangapr thumbnail --input book.cbz --page 1 [--max-edge 960]\n"
                "mangapr plan|export --pages N | --input FILE [--paper A4 --rows 2 --cols 2 --flip "
                "long]\n"
                "  [--leaf-mm 105x148 --stocks FILE --specials FILE --print-rules FILE --move 2:5]\n"
+               "  [--imposition cut-stack|signature|cut-fold|quarto|mini-zine --batch-size N]\n"
+               "  cut-fold: nest two strips. quarto: cross-fold. mini-zine: one-sided, center slit.\n"
+               "  --creep auto|off for signature and cut-fold (default auto)\n"
+               "  [--paper-profile TYPE] [--gsm G] [--thickness-mm MM] [--printer FILE] (see schema)\n"
+               "  plan --animation for folding frames; signature --signature-padding center|end\n"
+               "  signature: 1x2, outside first, N sheets per signature (0 = one booklet)\n"
                "  plan [--detail first|all|summary --sheet N]  export --output FILE [--cut-marks "
                "--overwrite]\n"
-               "mangapr proof --output FILE.pdf  |  mangapr schema for all fields and limits\n";
+               "  plan/export [--sheets 2,5-7] [--side both|front|back] [--completed FILE]\n"
+               "              [--remaining] [--mark printed|pending] (global physical sheets)\n"
+               "mangapr proof --output FILE.pdf  |  mangapr schema for versions, request/response schemas and examples\n";
         return 0;
     }
     if (args[1] == "--version") {
@@ -292,6 +350,9 @@ int run(vector<string> args) {
 }
 } // namespace mp
 #ifdef _WIN32
+#ifdef MANGAPR_WITH_GUI
+int launchGui(const std::vector<std::string> &args);
+#endif
 int wmain(int argc, wchar_t **argv) {
     using namespace mp;
     struct Console {
@@ -318,6 +379,10 @@ int wmain(int argc, wchar_t **argv) {
     vector<string> args;
     for (int i = 0; i < argc; i++)
         args.push_back(utf8(fs::path(argv[i])));
+#ifdef MANGAPR_WITH_GUI
+    if (argc > 1 && args[1] == "gui")
+        return launchGui(args);
+#endif
     return run(args);
 }
 #else

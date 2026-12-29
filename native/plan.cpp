@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "core.hpp"
+#include "folding.hpp"
 #include <charconv>
 
 namespace mp {
@@ -67,10 +68,8 @@ J reorder(const J &j, int n) {
     }
     return {{"order", seq}, {"selection", selected}};
 }
-static Size pairSize(const J &p) {
-    return {p.at(0), p.at(1)};
-}
-static Size dimensions(J paper, string dir = "") {
+static Size pairSize(const J &p) { return {p.at(0), p.at(1)}; }
+Size dimensions(J paper, string dir) {
     if (paper.is_string()) {
         auto name = lower(paper.get<string>());
         for (auto &[key, size] : schema()["papers_mm"].items())
@@ -85,30 +84,145 @@ static Size dimensions(J paper, string dir = "") {
         swap(p.w, p.h);
     return p;
 }
+// Paper type is independent of cut size. A new type starts with its nominal
+// defaults. Overrides without a type inherit the other fields from the job.
+static J paperSettings(const J &spec, const J &parent = nullptr) {
+    auto id = str(spec, "paper_profile");
+    J result = parent;
+    if (!id.empty() || parent.is_null()) {
+        if (id.empty())
+            id = schema().at("default_paper_profile");
+        const auto &type = schema().at("paper_profiles").at(id);
+        result = {
+            {"paper_profile", id}, {"gsm", type["gsm"]}, {"thickness_mm", type["thickness_mm"]}};
+    }
+    if (spec.contains("gsm"))
+        result["gsm"] = spec["gsm"];
+    if (spec.contains("thickness_mm") && !spec["thickness_mm"].is_null())
+        result["thickness_mm"] = spec["thickness_mm"];
+    return result;
+}
+// A cut-fold sheet yields two nested strips. Count these before mapping a
+// position to either printed face: top-bottom duplex reverses the back rows.
+struct Creep {
+    int strips;
+    bool enabled;
+    double caliper, inset;
+    Creep(const J &j, const J &paper)
+        : strips(j["imposition"] == "signature"  ? 1
+                 : j["imposition"] == "cut-fold" ? 2
+                                                 : 0),
+          enabled(str(j, "creep", strips ? "auto" : "off") == "auto"),
+          caliper(paper.at("thickness_mm")),
+          inset(j.at("margin_mm").get<double>() + j.at("gutter_mm").get<double>()) {
+        require(!enabled || strips, "automatic creep requires signature or cut-fold");
+    }
+    double estimate(int depth, double outer = 0) const {
+        return round((outer + depth * caliper) * 1e6) / 1e6;
+    }
+    J summary(int count, double outer = -1) const {
+        int layers = count * strips;
+        double requested = outer < 0 ? estimate(max(0, layers - 1)) : estimate(strips - 1, outer);
+        return {{"mode", enabled ? "auto" : "off"},
+                {"nested_layers", layers},
+                {"estimated_mm", requested},
+                {"max_auto_mm", min(inset, requested)},
+                {"max_shift_mm", enabled ? min(inset, requested) : 0.},
+                {"limited", requested > inset + 1e-9}};
+    }
+    // Signs refer to each face as printed, regardless of reading direction.
+    // Only translate the content rectangle. Never move trim or fold lines.
+    void place(J &cell, int depth, int column, double outer = 0) const {
+        const double shift = (column ? -1. : 1.) * min(estimate(depth, outer), inset);
+        auto &box = cell.at("box_mm");
+        J moved = box;
+        for (int edge : {0, 2})
+            moved[edge] = box[edge].get<double>() + shift;
+        cell["box_before_mm"] = box;
+        cell["box_auto_mm"] = moved;
+        cell["auto_creep_mm"] = shift;
+        cell["creep_mm"] = enabled ? shift : 0.;
+        if (enabled)
+            box = std::move(moved);
+    }
+};
 struct Layout {
     Size paper, leaf;
+    J paperInfo;
+    Creep creep;
+    string mode;
+    bool folded, center, simplex;
     int r, c, limit;
     double margin, gutter;
     string flip, binding;
     Layout(const J &j)
-        : paper(dimensions(j.at("paper"), str(j, "orientation"))), r(j.at("rows")), c(j.at("cols")),
-          limit(j.at("batch_size")), margin(j.at("margin_mm")), gutter(j.at("gutter_mm")),
-          flip(j.at("flip")), binding(j.at("binding")) {
+        : paper(dimensions(j.at("paper"), str(j, "orientation"))), paperInfo(paperSettings(j)),
+          creep(j, paperInfo), mode(j.at("imposition")), folded(mode != "cut-stack"),
+          center(mode == "signature" && j.at("signature_padding") == "center"),
+          simplex(mode == "mini-zine"), r(j.at("rows")), c(j.at("cols")), limit(j.at("batch_size")),
+          margin(j.at("margin_mm")), gutter(j.at("gutter_mm")), flip(j.at("flip")),
+          binding(j.at("binding")) {
+        if (folded) {
+            require(r == (mode == "signature" ? 1 : 2) && c == (simplex ? 4 : 2),
+                    mode + " requires a fixed grid; omit rows and cols");
+            if (simplex || mode == "quarto") {
+                require(limit <= 1, mode + " makes one independent booklet per sheet");
+                limit = 1;
+            }
+        }
         leaf = j.contains("leaf_mm") && !j["leaf_mm"].is_null() ? pairSize(j["leaf_mm"])
                                                                 : Size{paper.w / c, paper.h / r};
+        // A fixed folding grid must fit every stock after trimming the outer edges.
+        // Preserve the requested aspect ratio and never resize an explicit leaf.
+        if (folded && (!j.contains("leaf_mm") || j["leaf_mm"].is_null())) {
+            double scale = 1;
+            auto include = [&](const J &s) {
+                auto p = dimensions(s["paper"], str(s, "orientation"));
+                double fit = ratio(p);
+                if (str(s, "orientation").empty())
+                    fit = max(fit, ratio({p.h, p.w}));
+                scale = min(scale, fit);
+            };
+            if (j.contains("stocks") && !j["stocks"].is_null())
+                for (const auto &s : j["stocks"])
+                    include(s);
+            set<int> independent;
+            for (const auto &rule : j["specials"])
+                if (rule["kind"] != "spread") {
+                    independent.insert(integer(rule, "source"));
+                    independent.insert(integer(rule, "back"));
+                }
+            for (const auto &rule : j["print_rules"])
+                if (rule.contains("paper") && !rule["paper"].is_null() &&
+                    !independent.contains(rule["source"]))
+                    include(rule);
+            if (scale < 1 - 1e-10)
+                leaf = {floor(leaf.w * scale * 1e6) / 1e6, floor(leaf.h * scale * 1e6) / 1e6};
+        }
         require(min(leaf.w, leaf.h) >= 20 && leaf.w > 2 * margin + gutter && leaf.h > 2 * margin,
                 "leaf must be at least 20 mm on each side with room for the insets");
     }
+    double ratio(Size p) const { return min(p.w / (c * leaf.w), p.h / (r * leaf.h)); }
     bool vertical() const { return (flip == "long") == (paper.w <= paper.h); }
-    int capacity() const { return r * c * 2; }
+    int capacity() const { return r * c * (simplex ? 1 : 2); }
+    // Only the last signature can need padding. A blank opening preserves recto/verso.
+    int centerAfter(int pages) const {
+        if (!center || pages % 4 != 2)
+            return 0;
+        int sheets = ceilDiv(pages, 4);
+        int count = limit ? (sheets - 1) % limit + 1 : sheets;
+        return pages - 2 * count + 1;
+    }
     double dx() const { return max(0., (paper.w - c * leaf.w) / 2); }
     double dy() const { return max(0., (paper.h - r * leaf.h) / 2); }
     J meta() const {
         require(c * leaf.w <= paper.w + 2e-8 && r * leaf.h <= paper.h + 2e-8,
                 "finished leaf grid does not fit paper");
-        auto cuts = [](double start, double size, int count, double edge) {
+        auto cuts = [&](double start, double size, int count, double edge) {
             J a = arr();
             for (int i = 0; i <= count; i++) {
+                if (folded && i > 0 && i < count)
+                    continue;
                 double p = start + i * size;
                 if (p > 1e-8 && p < edge - 1e-8)
                     a.push_back(p);
@@ -206,6 +320,7 @@ static J insertPlan(const Layout &l, const J &rule, const J &print, int index, i
     J back = lr ? J{p.w - u, y, p.w - x, v} : J{x, p.h - v, u, p.h - y};
     J result = {{"file", partName("insert", index)},
                 {"kind", rule["kind"]},
+                {"sides", integer(rule, "back") ? 2 : 1},
                 {"after_body_position", after},
                 {"after_body_leaf", after / 2},
                 {"assembled_leaf", after / 2 + index},
@@ -224,6 +339,7 @@ static J insertPlan(const Layout &l, const J &rule, const J &print, int index, i
                   {"rotation", lr ? 0 : 180},
                   {"box_mm", back}}},
                 {"warnings", warnings}};
+    result.update(paperSettings(print, paperSettings(rule, l.paperInfo)));
     if (!print.is_null()) {
         result["mode"] = print["mode"];
         result["media"] = print["media"];
@@ -244,9 +360,12 @@ struct Book {
             int id = rule["source"];
             require(loc.contains(id) && !print.contains(id),
                     "unknown or duplicate print rule source");
-            if (rule.contains("paper") && rule["paper"].is_null())
-                rule.erase("paper");
-            require(rule.contains("paper") || rule["media"] == "",
+            for (auto k : {"paper", "paper_profile", "thickness_mm"})
+                if (rule.contains(k) && rule[k].is_null())
+                    rule.erase(k);
+            require(rule.contains("paper") ||
+                        (rule["media"] == "" && !rule.contains("paper_profile") &&
+                         !rule.contains("thickness_mm") && !rule.contains("gsm")),
                     "provide paper size for separate media");
             confirmed.push_back(rule);
             rule.erase("source");
@@ -294,14 +413,28 @@ struct Book {
         }
     }
 };
+static int bodyPosition(int pos, int gap) {
+    if (gap && pos > gap)
+        return pos <= gap + 2 ? 0 : pos - 2;
+    return pos;
+}
+// A folded batch stays together even when each nested sheet uses a different PDF.
+struct Allocation {
+    const Layout *layout;
+    int stock, fileSheet;
+    double outer; // Combined thickness of preceding strips within this signature.
+};
 struct Output {
     const Book &book;
     string detail;
     int target = 0, sheets = 0, batches = 0, padding = 0;
     J items = arr();
-    void run(const Layout &l, int from, int end, int stock = 0, int fileBase = 0) {
-        int cap = l.capacity(), total = ceilDiv(end - from, cap),
-            limit = l.limit ? l.limit : max(1, total);
+    J maxCreep = nullptr;
+    void run(const Layout &baseLayout, int from, int end, int stock = 0, int fileBase = 0,
+             const vector<Allocation> &allocation = {}) {
+        const int gap = baseLayout.centerAfter(end);
+        int cap = baseLayout.capacity(), total = ceilDiv(end - from, cap),
+            limit = baseLayout.limit ? baseLayout.limit : max(1, total);
         int chosen = target ? target : 1;
         if (detail == "all" || (detail == "first" && sheets < chosen && chosen <= sheets + total)) {
             for (int base = 0; base < total; base += limit) {
@@ -317,9 +450,28 @@ struct Output {
                            {"piles", arr()},
                            {"empty_leaves", (count * cap - b + a) / 2},
                            {"items", arr()}};
+                if (!allocation.empty()) {
+                    double sum = 0;
+                    for (int i = 0; i < count; ++i)
+                        sum += allocation.at(base + i).layout->creep.caliper;
+                    batch["estimated_stack_mm"] =
+                        round(sum * baseLayout.r * baseLayout.c * 1e6) / 1e6;
+                }
+                if (baseLayout.creep.strips) {
+                    if (allocation.empty())
+                        batch["creep"] = baseLayout.creep.summary(count);
+                    else {
+                        const auto &inner = allocation.at(base + count - 1);
+                        batch["creep"] = inner.layout->creep.summary(count, inner.outer);
+                    }
+                }
                 if (stock)
                     batch["stock_id"] = stock;
-                for (int k = 0; k < cap / 2; k++) {
+                if (baseLayout.folded) {
+                    batch["empty_leaves"] = 0;
+                    batch["padding"] = count * cap - b + a;
+                }
+                for (int k = 0; !baseLayout.folded && k < cap / 2; k++) {
                     int p = a + 2 * k * count + 1;
                     batch["piles"].push_back(p <= b ? J{p, min(b, p + 2 * count - 1)} : J(nullptr));
                 }
@@ -327,16 +479,30 @@ struct Output {
                     int sn = sheets + base + i + 1;
                     if (detail == "first" && chosen != sn)
                         continue;
+                    const auto *choice = allocation.empty() ? nullptr : &allocation.at(base + i);
+                    const Layout &l = choice ? *choice->layout : baseLayout;
                     J sheet = {{"sheet", sn}, {"front", arr()}, {"back", arr()}};
+                    if (choice) {
+                        sheet["stock_id"] = choice->stock;
+                        sheet["file_sheet"] = choice->fileSheet;
+                    }
+                    if (l.folded)
+                        sheet["layer"] = i + 1;
                     if (stock)
                         sheet["file_sheet"] = fileBase + base + i + 1;
-                    for (int k = 0; k < cap / 2; k++) {
+                    for (int k = 0; k < l.r * l.c; k++) {
                         int y = k / l.c, x = k % l.c;
                         int other =
                             l.vertical() ? y * l.c + (l.c - 1 - x) : (l.r - 1 - y) * l.c + x;
-                        for (int face = 0; face < 2; ++face) {
+                        for (int face = 0; face < (l.simplex ? 1 : 2); ++face) {
                             int pos = a + 2 * (k * count + i) + 1 + face, slot = face ? other : k;
                             bool turned = face && !l.vertical();
+                            if (l.folded) {
+                                auto page =
+                                    foldedPage(l.mode, l.binding == "right", x, y, face, i, count);
+                                pos = a + page.number;
+                                turned ^= page.inverted;
+                            }
                             bool right = (l.binding == "right") == bool(pos % 2);
                             double left = l.dx() + (slot % l.c) * l.leaf.w +
                                           (l.margin + (right == turned ? l.gutter : 0)),
@@ -348,7 +514,16 @@ struct Output {
                                       {"box_mm",
                                        {left, top, left + l.leaf.w - 2 * l.margin - l.gutter,
                                         top + l.leaf.h - 2 * l.margin}}};
-                            if (pos <= b) {
+                            if (l.folded) {
+                                cell["pile"] = l.mode == "cut-fold" ? 2 * i + y + 1 : i + 1;
+                                if (l.creep.strips)
+                                    l.creep.place(cell, choice ? y : i * l.creep.strips + y,
+                                                  slot % l.c, choice ? choice->outer : 0);
+                                pos = bodyPosition(pos, gap);
+                                if (!pos || pos > b)
+                                    cell["blank"] = "padding";
+                            }
+                            if (pos && pos <= b) {
                                 auto &page = book.pages.at(pos - 1);
                                 cell["position"] = pos;
                                 if (page.id)
@@ -374,25 +549,63 @@ struct Output {
     }
 };
 
+static void foldMetadata(J &p, const Layout &l, bool animate) {
+    p["imposition"] = l.mode;
+    if (p.contains("id")) {
+        p["binding"] = l.binding;
+        p["leaf_mm"] = l.leaf.json();
+    }
+    if (l.dx() || l.dy() || l.mode == "signature")
+        p["offset_mm"] = {l.dx(), l.dy()};
+    if (l.mode == "signature")
+        p["fold_mm"] = l.paper.w / 2;
+    if (l.mode == "cut-fold") {
+        auto &ys = p["cuts_mm"]["y"];
+        ys.push_back(l.paper.h / 2);
+        sort(ys.begin(), ys.end());
+    }
+    if (l.simplex) {
+        p["axis"] = "simplex";
+        p["flip"] = nullptr;
+    }
+    if (l.mode != "signature" || animate || p.contains("id")) {
+        p["sides"] = l.simplex ? 1 : 2;
+        foldingProgram(p, l.mode, l.binding == "right", l.vertical(), l.leaf, animate);
+    }
+}
+
 static J makeStock(Layout &l, const J &s, int id, bool fixed) {
     if (!fixed) {
         auto orientation = str(s, "orientation");
         Size p = dimensions(s["paper"], orientation);
         l.flip = str(s, "flip", l.flip);
-        auto fit = [&](Size q) {
-            return pair{min(8, int((q.h + 1e-8) / l.leaf.h)), min(8, int((q.w + 1e-8) / l.leaf.w))};
-        };
-        auto count = [&](Size q) {
-            auto [r, c] = fit(q);
-            return r * c;
-        };
-        if (orientation.empty() && count({p.h, p.w}) > count(p))
-            swap(p.w, p.h);
-        require(count(p) > 0, "stock " + to_string(id) + ": cannot fit one leaf on paper");
-        l.paper = p;
-        tie(l.r, l.c) = fit(p);
+        if (l.folded) {
+            if (orientation.empty() && l.ratio({p.h, p.w}) > l.ratio(p))
+                swap(p.w, p.h);
+            require(l.ratio(p) >= 1 - 1e-10, "stock " + to_string(id) + ": folded grid requires " +
+                                                 num(l.c * l.leaf.w) + " x " + num(l.r * l.leaf.h) +
+                                                 " mm");
+            l.paper = p;
+        } else {
+            auto fit = [&](Size q) {
+                return pair{min(8, int((q.h + 1e-8) / l.leaf.h)),
+                            min(8, int((q.w + 1e-8) / l.leaf.w))};
+            };
+            auto count = [&](Size q) {
+                auto [r, c] = fit(q);
+                return r * c;
+            };
+            if (orientation.empty() && count({p.h, p.w}) > count(p))
+                swap(p.w, p.h);
+            require(count(p) > 0, "stock " + to_string(id) + ": cannot fit one leaf on paper");
+            l.paper = p;
+            tie(l.r, l.c) = fit(p);
+        }
     }
     J stock = l.meta();
+    l.paperInfo = paperSettings(s, l.paperInfo);
+    l.creep.caliper = l.paperInfo["thickness_mm"];
+    stock.update(l.paperInfo);
     string label = str(s, "label");
     if (label.empty())
         label = s["paper"].is_string() ? str(s, "paper")
@@ -430,6 +643,9 @@ static J mixed(const J &j, const Layout &l, const Book &book, Output &out) {
                                 {"paper", rule["paper"]},
                                 {"label", label.empty() ? "专用纸" : label},
                                 {"sources", arr()}});
+            for (auto field : {"paper_profile", "thickness_mm", "gsm"})
+                if (rule.contains(field))
+                    supplies.back()[field] = rule[field];
         }
         supplies[extra.at(k)]["sources"].push_back(id);
     }
@@ -451,44 +667,20 @@ static J mixed(const J &j, const Layout &l, const Book &book, Output &out) {
                     "source " + to_string(id) + " assigned to multiple stocks");
         }
     }
-    vector<pair<int, string>> assigned;
-    int n = book.pages.size();
-    for (int i = 0; i < n; i += 2) {
-        int a = book.pages[i].id, b = i + 1 < n ? book.pages[i + 1].id : 0, supply = -1;
-        for (int id : {a, b})
-            if (reserved.contains(id)) {
-                require(supply < 0 || supply == reserved[id],
-                        "conflicting stocks on duplex leaf at P" + to_string(i + 1));
-                supply = reserved[id];
-            }
-        assigned.emplace_back(supply, str(printing(book.print, a, b), "mode"));
-    }
     map<pair<int, string>, int> variants;
     size_t next = 0;
-    for (int i = 0; i < int(assigned.size());) {
-        int supply = assigned[i].first;
-        auto freeSheets = [&](int k) {
-            return integer(stocks[k], "available", 10000) - consumed[k];
-        };
+    auto freeSheets = [&](int k) { return integer(stocks[k], "available", 10000) - consumed[k]; };
+    auto chooseSupply = [&](int supply, int pos) {
         if (supply < 0) {
             while (next < general.size() && !freeSheets(general[next]))
-                next++;
-            require(next < general.size(),
-                    "insufficient general stock at P" + to_string(i * 2 + 1));
+                ++next;
+            require(next < general.size(), "insufficient general stock at P" + to_string(pos));
             supply = general[next];
         }
-        auto &layout = layouts[supply];
-        int cap = layout.capacity();
-        int limit = freeSheets(supply) * cap / 2;
-        require(limit > 0, "insufficient reserved stock " + to_string(supply + 1));
-        auto mode = [&](int k) {
-            return assigned[k].second.empty() ? str(stocks[supply], "mode") : assigned[k].second;
-        };
-        auto m = mode(i);
-        int end = i + 1;
-        while (end < int(assigned.size()) && end - i < limit &&
-               assigned[end].first == assigned[i].first && mode(end) == m)
-            end++;
+        require(freeSheets(supply) > 0, "insufficient reserved stock " + to_string(supply + 1));
+        return supply;
+    };
+    auto variant = [&](int supply, const string &m) {
         int index = supply;
         if (m != str(stocks[supply], "mode")) {
             auto key = make_pair(supply, m);
@@ -509,20 +701,163 @@ static J mixed(const J &j, const Layout &l, const Book &book, Output &out) {
             }
             index = variants[key];
         }
-        J &stock = stocks[index];
-        int count = ceilDiv((end - i) * 2, cap), last = min(n, end * 2);
-        out.run(layout, i * 2, last, index + 1, integer(stock, "sheets"));
-        consumed[supply] += count;
-        stock["sheets"] = integer(stock, "sheets") + count;
-        stock["pdf_pages"] = integer(stock, "sheets") * 2;
-        stock["padding"] = integer(stock, "padding") + count * cap - (last - i * 2);
-        i = end;
+        return index;
+    };
+    int n = book.pages.size();
+    if (l.folded) {
+        // Resolve requests against final physical panels, including both halves of
+        // a spread and the centre blank. Supply changes must never split a signature.
+        const int cap = l.capacity(), gap = l.centerAfter(n), total = ceilDiv(n, cap);
+        const int limit = l.limit ? l.limit : max(1, total);
+        vector<Allocation> selected;
+        for (int base = 0; base < total; base += limit) {
+            int count = min(limit, total - base);
+            double outer = 0;
+            for (int i = 0; i < count; ++i) {
+                const int sn = base + i + 1;
+                int reservedStock = -1, paperSource = 0, modeSource = 0, padding = 0;
+                string mode;
+                auto conflict = [&](string what, int previous, int id) {
+                    return "folded sheet " + to_string(sn) + ": conflicting " + what +
+                           " for sources " + to_string(previous) + ", " + to_string(id);
+                };
+                for (int k = 0; k < cap; ++k) {
+                    const int panel = k % (l.r * l.c), face = k / (l.r * l.c);
+                    auto page = foldedPage(l.mode, l.binding == "right", panel % l.c, panel / l.c,
+                                           face, i, count);
+                    int pos = bodyPosition(base * cap + page.number, gap);
+                    if (!pos || pos > n) {
+                        ++padding;
+                        continue;
+                    }
+                    int id = book.pages.at(pos - 1).id;
+                    if (reserved.contains(id)) {
+                        require(reservedStock < 0 || reservedStock == reserved[id],
+                                conflict("stocks", paperSource, id));
+                        reservedStock = reserved[id];
+                        paperSource = id;
+                    }
+                    if (book.print.contains(id)) {
+                        string m = str(book.print.at(id), "mode");
+                        require(mode.empty() || mode == m, conflict("print rules", modeSource, id));
+                        mode = m;
+                        modeSource = id;
+                    }
+                }
+                int supply = chooseSupply(reservedStock, base * cap + 1);
+                int index = variant(supply, mode.empty() ? str(stocks[supply], "mode") : mode);
+                auto &stock = stocks[index];
+                auto &layout = layouts[supply];
+                int number = integer(stock, "sheets") + 1;
+                stock["sheets"] = number;
+                stock["pdf_pages"] = number * (l.simplex ? 1 : 2);
+                stock["padding"] = integer(stock, "padding") + padding;
+                ++consumed[supply];
+                selected.push_back({&layout, index + 1, number, outer});
+                outer += layout.creep.caliper * l.creep.strips;
+            }
+            if (l.creep.strips) {
+                const auto &last = selected.back();
+                auto info = last.layout->creep.summary(count, last.outer);
+                if (out.maxCreep.is_null() || info["estimated_mm"] > out.maxCreep["estimated_mm"])
+                    out.maxCreep = std::move(info);
+            }
+        }
+        for (auto &s : stocks) {
+            int supply = integer(s, "shared_supply", s["id"]);
+            foldMetadata(s, layouts.at(supply - 1),
+                         j.value("animation", false) && integer(s, "sheets") > 0);
+        }
+        out.run(l, 0, n, 0, 0, selected);
+    } else {
+        vector<pair<int, string>> assigned;
+        for (int i = 0; i < n; i += 2) {
+            int a = book.pages[i].id, b = i + 1 < n ? book.pages[i + 1].id : 0, supply = -1;
+            for (int id : {a, b})
+                if (reserved.contains(id)) {
+                    require(supply < 0 || supply == reserved[id],
+                            "conflicting stocks on duplex leaf at P" + to_string(i + 1));
+                    supply = reserved[id];
+                }
+            assigned.emplace_back(supply, str(printing(book.print, a, b), "mode"));
+        }
+        for (int i = 0; i < int(assigned.size());) {
+            int supply = chooseSupply(assigned[i].first, i * 2 + 1);
+            auto &layout = layouts[supply];
+            int cap = layout.capacity();
+            int limit = freeSheets(supply) * cap / 2;
+            auto mode = [&](int k) {
+                return assigned[k].second.empty() ? str(stocks[supply], "mode")
+                                                  : assigned[k].second;
+            };
+            auto m = mode(i);
+            int end = i + 1;
+            while (end < int(assigned.size()) && end - i < limit &&
+                   assigned[end].first == assigned[i].first && mode(end) == m)
+                end++;
+            int index = variant(supply, m);
+            J &stock = stocks[index];
+            int count = ceilDiv((end - i) * 2, cap), last = min(n, end * 2);
+            out.run(layout, i * 2, last, index + 1, integer(stock, "sheets"));
+            consumed[supply] += count;
+            stock["sheets"] = integer(stock, "sheets") + count;
+            stock["pdf_pages"] = integer(stock, "sheets") * 2;
+            stock["padding"] = integer(stock, "padding") + count * cap - (last - i * 2);
+            i = end;
+        }
     }
     for (auto &[key, value] : variants)
         stocks[key.first]["consumed"] = consumed[key.first];
     return stocks;
 }
 
+// Count retained paper layers at the binding edge. Folded blanks stay in
+// the book. Each simplex zine contributes eight physical panels per sheet.
+static void estimateStack(J &p, const Layout &l) {
+    auto mm = [](double value) { return round(value * 1e6) / 1e6; };
+    auto measure = [&](J &section, int count) {
+        const double value = count * section.at("thickness_mm").get<double>();
+        section["paper_layers"] = count;
+        section["estimated_stack_mm"] = mm(value);
+        return value;
+    };
+    int layers = 0;
+    double total = 0;
+    if (p.contains("stocks")) {
+        for (auto &s : p["stocks"]) {
+            int count =
+                l.folded
+                    ? integer(s, "sheets") * l.r * l.c
+                    : ceilDiv(integer(s, "sheets") * integer(s, "capacity") - integer(s, "padding"),
+                              2);
+            total += measure(s, count);
+            layers += count;
+        }
+    } else {
+        layers = l.folded ? integer(p, "sheets") * l.r * l.c : ceilDiv(integer(p, "pages"), 2);
+        total = layers * p["thickness_mm"].get<double>();
+    }
+    if (p.contains("inserts"))
+        for (auto &item : p["inserts"]) {
+            total += measure(item, 1);
+            ++layers;
+        }
+    p["paper_layers"] = layers;
+    p["estimated_stack_mm"] = mm(total);
+    if (p.contains("batches"))
+        for (auto &batch : p["batches"]) {
+            if (l.folded && p.contains("stocks")) {
+                batch["paper_layers"] = integer(batch, "sheets") * l.r * l.c;
+                continue;
+            }
+            const auto &paper =
+                batch.contains("stock_id") ? p["stocks"].at(integer(batch, "stock_id") - 1) : p;
+            batch["thickness_mm"] = paper["thickness_mm"];
+            int count = l.folded ? integer(batch, "sheets") * l.r * l.c
+                                 : ceilDiv(integer(batch, "last") - integer(batch, "first") + 1, 2);
+            measure(batch, count);
+        }
+}
 J plan(const J &request, int n) {
     J j = request;
     bool proof = j["command"] == "proof";
@@ -531,30 +866,57 @@ J plan(const J &request, int n) {
         j["specials"] = arr();
         j["print_rules"] = arr();
         j["batch_size"] = 0;
-        n = 4 * integer(j, "rows") * integer(j, "cols");
+        n = (j["imposition"] == "cut-stack" || j["imposition"] == "signature")
+                ? 4 * integer(j, "rows") * integer(j, "cols")
+                : 8;
     }
     auto seq = reorder(j, n)["order"].get<IDs>();
     Layout l(j);
     Book book(j, l, seq);
     bool mix = (j.contains("stocks") && !j["stocks"].is_null()) || !book.confirmed.empty();
-    Output output{book, str(j, "detail", "all"), integer(j, "sheet")};
+    const bool subset = j.contains("subset");
+    require(!subset || !j.contains("sheet"), "use subset.sheets without sheet");
+    Output output{book, subset ? "all" : str(j, "detail", "all"), integer(j, "sheet")};
     int pages = book.pages.size();
+    const bool animate = j.value("animation", false);
+    require(!animate || l.folded, "animation requires a folding imposition");
     J result = {{"pages", pages},
                 {"leaf_mm", l.leaf.json()},
                 {"binding", l.binding},
                 {"margin_mm", l.margin},
                 {"gutter_mm", l.gutter}};
+    result.update(l.paperInfo);
+    if (l.mode == "signature") {
+        int gap = l.centerAfter(pages);
+        if (gap)
+            for (auto &insert : book.inserts)
+                if (integer(insert, "after_body_leaf") > gap / 2) {
+                    for (auto key : {"after_body_leaf", "assembled_leaf"})
+                        insert[key] = integer(insert, key) + 1;
+                }
+        result["signature_padding"] = j["signature_padding"];
+        result["center_blank_after"] = gap ? J(gap) : J(nullptr);
+    }
     if (mix) {
+        if (l.folded) {
+            result["imposition"] = l.mode;
+            result["sides"] = l.simplex ? 1 : 2;
+            result["grid"] = {l.r, l.c};
+            result["capacity"] = l.capacity();
+        }
         result["stocks"] = mixed(j, l, book, output);
         result["requires_bundle"] = true;
     } else {
         result.update(l.meta());
+        if (l.folded)
+            foldMetadata(result, l, animate);
         output.run(l, 0, pages);
     }
     require(!output.target || (output.target <= output.sheets && output.detail == "first"),
             "sheet requires detail=first and a number within 1.." + to_string(output.sheets));
+    int pdfPages = output.sheets * (l.simplex ? 1 : 2);
     result.update({{"sheets", output.sheets},
-                   {"pdf_pages", output.sheets * 2},
+                   {"pdf_pages", pdfPages},
                    {"padding", output.padding},
                    {"batch_count", output.batches}});
     if (output.detail != "summary")
@@ -566,12 +928,34 @@ J plan(const J &request, int n) {
                        {"inserts", book.inserts},
                        {"alignment_blanks", book.blanks},
                        {"total_sheets", output.sheets + inserts},
-                       {"total_pdf_pages", 2 * (output.sheets + inserts)},
-                       {"assembled_leaves", (pages + 1) / 2 + inserts},
+                       {"total_pdf_pages", pdfPages + 2 * inserts},
+                       {"assembled_leaves",
+                        (l.folded ? output.sheets * l.capacity() / 2 : (pages + 1) / 2) + inserts},
                        {"requires_bundle", mix || inserts > 0}});
     }
     if (!book.confirmed.empty())
         result["print_rules"] = book.confirmed;
+    if (l.creep.strips)
+        result["creep"] =
+            output.maxCreep.is_null()
+                ? l.creep.summary(l.limit ? min(l.limit, output.sheets) : output.sheets)
+                : output.maxCreep;
+    estimateStack(result, l);
+    if (j.contains("printer") && !j.at("printer").empty()) {
+        applyCalibrations(j.at("printer"), result);
+        result["compatibility"] = checkPrinter(j.at("printer"), result);
+    }
+    if (subset) {
+        result["subset"] = selectSheets(result, j.at("subset"));
+        if (str(j, "detail") == "summary")
+            result.erase("batches");
+        else if (str(j, "detail") == "first" && !result["batches"].empty()) {
+            auto &batches = result["batches"];
+            batches.erase(batches.begin() + 1, batches.end());
+            auto &items = batches[0]["items"];
+            items.erase(items.begin() + 1, items.end());
+        }
+    }
     return result;
 }
 } // namespace mp

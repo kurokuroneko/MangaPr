@@ -5,8 +5,13 @@ CMakeUserPresets.json
 /.cache/
 /.vscode/
 /.idea/
+/examples/clients/bin/
+/examples/clients/obj/
+/preview.html
 *.log
 *.exe
 *.obj
 *.dll
 *.zip
+*.mangapr
+!examples/contract/folded.mangapr

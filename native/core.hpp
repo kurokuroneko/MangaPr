@@ -30,9 +30,7 @@ inline void require(bool ok, const string &msg) {
     if (!ok)
         throw Failure(msg);
 }
-[[noreturn]] inline void ioerror(string msg) {
-    throw Failure(msg, "file_error", 3);
-}
+[[noreturn]] inline void ioerror(string msg) { throw Failure(msg, "file_error", 3); }
 inline fs::path pathOf(const string &s) {
     require(s.find('\0') == string::npos, "invalid path");
     return fs::path(std::u8string(reinterpret_cast<const char8_t *>(s.data()), s.size()));
@@ -57,26 +55,33 @@ inline string partName(string name, int n) {
     s << name << "-" << setw(3) << setfill('0') << n << ".pdf";
     return s.str();
 }
-inline J arr() {
-    return J::array();
-}
-inline int ceilDiv(int n, int cap) {
-    return (n + cap - 1) / cap;
-}
+inline J arr() { return J::array(); }
+inline int ceilDiv(int n, int cap) { return (n + cap - 1) / cap; }
 inline string str(const J &j, const string &key, string def = "") {
     return j.contains(key) && !j.at(key).is_null() ? j.at(key).get<string>() : def;
 }
 inline int integer(const J &j, const string &key, int def = 0) {
     return j.contains(key) && !j.at(key).is_null() ? j.at(key).get<int>() : def;
 }
+// Cut-stack assigns paper by batch. Folding assigns it per physical sheet.
+inline int stockId(const J &batch, const J &sheet) {
+    return integer(sheet, "stock_id", integer(batch, "stock_id"));
+}
 struct Size {
     double w, h;
     J json() const { return {w, h}; }
 };
 const J &schema();
+Size dimensions(J paper, string dir = "");
+J queryPrinters(const J &request);
+string reloadText(const string &reload);
+J calibrate(const J &entry);
+void applyCalibrations(const J &printer, J &plan);
+J checkPrinter(const J &printer, const J &plan);
 bool natural(const string &a, const string &b);
 IDs positions(const J &pages, int n);
 J reorder(const J &j, int n);
 J plan(const J &j, int pages);
+J selectSheets(const J &p, const J &options);
 J documentRequest(const J &j);
 } // namespace mp

@@ -1,0 +1,26 @@
+{
+  "paper_mm": [
+    210,
+    297
+  ],
+  "flip": "long",
+  "feed": "tray",
+  "manual": {
+    "paired": 2,
+    "inverted": true,
+    "reload": "lr"
+  },
+  "margins_mm": [
+    4,
+    3,
+    4,
+    9
+  ],
+  "registration": {
+    "dx_mm": 1.2,
+    "dy_mm": -0.8,
+    "angle_deg": 0.2,
+    "front_mm": 100,
+    "back_mm": 99.8
+  }
+}
